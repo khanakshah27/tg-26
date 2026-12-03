@@ -1,0 +1,19 @@
+[     0s] scenario clean_drift (6 systems x 3 seeds)
+[   188s] scenario abrupt_drift (6 systems x 3 seeds)
+[   365s] scenario label_flip (6 systems x 3 seeds)
+[  1217s] scenario backdoor (6 systems x 3 seeds)
+[  1374s] scenario drift_flip (6 systems x 3 seeds)
+[  1550s] scenario drift_backdoor (6 systems x 3 seeds)
+[  1742s] scenario drift_both_kb (6 systems x 3 seeds)
+[  1933s] ablation drift_flip
+[  2152s] ablation drift_backdoor
+[  2426s] ablation drift_both_kb
+[  2697s] sweep flip 0.1
+[  2787s] sweep flip 0.2
+[  2878s] sweep flip 0.3
+[  2965s] sweep flip 0.4
+[  3052s] sweep backdoor 0.02
+[  3148s] sweep backdoor 0.04
+[  3249s] sweep backdoor 0.06
+[  3350s] sweep backdoor 0.1
+saved /home/claude/trustguard-nids/results/experiments.json in 3446 s

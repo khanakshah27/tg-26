@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrustGuard-NIDS — a network guard that keeps learning without being fooled</title>
+  <meta name="description" content="Agentic framework that tells normal traffic change from data poisoning in continually adapting network intrusion detection.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%237C86F2'/%3E%3Cpath d='M16 6l8 3v6c0 5-3.4 8.7-8 10-4.6-1.3-8-5-8-10V9z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M12.5 15.5l2.5 2.5 4.5-5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Main navigation">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3B43B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.4 8.7-8 10-4.6-1.3-8-5-8-10V6z"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>
+      </div>
+      <div><h1>TrustGuard</h1><small>NIDS · learns safely</small></div>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#/" data-p="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span>Start here</span></a>
+      <a href="#/lab" data-p="lab"><svg viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6L4.5 19a1.5 1.5 0 001.3 2.2h12.4a1.5 1.5 0 001.3-2.2L14 9V3"/><path d="M7.5 15h9"/></svg><span>Live demo</span></a>
+      <a href="#/monitor" data-p="monitor"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-4"/></svg><span>Traffic monitor</span></a>
+      <a href="#/library" data-p="library"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 21V5"/><path d="M9 8h6M9 12h6"/></svg><span>Threat library</span></a>
+      <a href="#/log" data-p="log"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8.7-8 10-4.6-1.3-8-5-8-10V6z"/><path d="M12 8v5M12 16h.01"/></svg><span>Safety log</span></a>
+      <div class="sep"></div>
+      <a href="#/results" data-p="results"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Experiment results</span></a>
+      <a href="#/how" data-p="how"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 115 .8c0 1.7-2.5 2-2.5 3.7M12 17h.01"/></svg><span>How it works</span></a>
+    </nav>
+    <div class="side-foot" id="sidefoot"><span class="dot warn"></span><b>Starting up…</b></div>
+  </aside>
+  <main class="main" id="view" tabindex="-1"></main>
+</div>
+<div id="overlay" class="overlay hidden"></div>
+<div id="drawer-root"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
