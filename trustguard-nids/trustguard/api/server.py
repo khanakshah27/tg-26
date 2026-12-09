@@ -242,6 +242,19 @@ def eval_llm() -> JSONResponse:
     return _results_file("llm_eval.json")
 
 
+EXTRA_RESULTS = {"operating_point": "operating_point.json", "sensitivity": "sensitivity.json", "retrieval_eval": "retrieval_eval.json",
+                 "detector_eval": "detector_eval.json", "ti_effect": "ti_effect.json", "tuning_dev": "tuning_dev.json",
+                 "human_review_summary": "human_review_summary.json", "detector_tuning_dev": "detector_tuning_dev.json"}
+
+
+@app.get("/api/eval/extra/{name}")
+def eval_extra(name: str) -> JSONResponse:
+    """Whitelisted result files only (no arbitrary paths)."""
+    if name not in EXTRA_RESULTS:
+        raise HTTPException(404, "unknown result set")
+    return _results_file(EXTRA_RESULTS[name])
+
+
 # ---- red-team lab (defensive, guarded) -------------------------------------------------
 CAPTURES = DATA_DIR / "redteam_captures"
 _rt: dict = {"df": None}

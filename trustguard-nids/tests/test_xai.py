@@ -71,3 +71,23 @@ def test_phase_explainers():
     g = explain_gate({"status": "rejected", "reason": "r", "val_f1_before": .9, "val_f1_after": .8, "asr_delta": 0.0}, 10, 100, C(),
                      {"n_held": 10, "val_f1_with": .8, "val_f1_without": .9, "asr_delta_with": .3, "method": "proxy"})
     assert "proxy" in g.counterfactual and g.decision == "rejected"
+
+
+def test_counterfactual_flips_class_within_plausible_bounds(setup):
+    from trustguard.xai.counterfactual import CounterfactualSearch, counterfactual_quality
+    from trustguard.config import FEATURE_INDEX
+    det, X, y, Xt, att = setup
+    cfs = CounterfactualSearch(det, X, y)
+    pred = det.predict(Xt)
+    idx = np.flatnonzero(pred != 0)[:12]
+    q = counterfactual_quality(cfs, Xt[idx])
+    assert q["n"] == 12 and q["validity"] >= 0.5 and q["mean_features_changed"] <= 3          # most alerts can be flipped with a few changes
+    r = cfs.search(Xt[idx[0]])
+    if r is not None:
+        assert det.predict(r["x_cf"][None, :])[0] == r["target"] == 0
+        for j, v in zip(r["features"], r["values"]):                                           # plausibility: inside the benign 5-95 % range
+            lo, hi = np.percentile(X[y == 0][:, j], [5, 95])
+            assert lo - 1e-9 <= v <= hi + 1e-9
+        e = cfs.explain(Xt[idx[0]])
+        assert e.counterfactual and "instead of" in e.counterfactual and e.extra["validity"]
+    assert cfs.search(Xt[np.flatnonzero(pred == 0)[0]], target=0) is None                        # already the target class

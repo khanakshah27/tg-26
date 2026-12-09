@@ -25,6 +25,7 @@ from ..intel.retriever import TrustScoredRetriever
 from ..intel.seed import build_seed_kb, load_feeds
 from ..models.detector import attack_metrics, macro_f1
 from ..xai.attribution import FeatureAttributor
+from ..xai.counterfactual import CounterfactualSearch
 from ..xai.phases import explain_trust, explain_ti
 
 AS_OF = date(2026, 12, 2)
@@ -243,6 +244,9 @@ class Lab:
             att = FeatureAttributor(self.pg.detector, U.Xbuf, U.ybuf)
             alert["xai"] = {"detector": att.explain(X).to_dict(),
                             "ti_validator": explain_ti(alert["validation"], self.kb.entries).to_dict()}
+            if d["is_attack"]:        # smallest plausible change that would make the detector call this flow normal
+                order = np.argsort(-np.abs(att.attribute(X[None, :], np.array([d["pred"]]), "occlusion")[0]))
+                alert["xai"]["counterfactual"] = CounterfactualSearch(self.pg.detector, U.Xbuf, U.ybuf).explain(X, order).to_dict()
             return alert
 
     # ------------------------------------------------------------------

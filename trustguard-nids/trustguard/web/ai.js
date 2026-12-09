@@ -195,10 +195,76 @@ function xaiBlock(x, key) {
   const d = x.detector;
   return `<h4 class="sp-24" style="font-size:15px">Why this call? ${tip("How much each property of the connection pushed the detector towards this answer. Green pushed towards it, pink pushed against it.")}</h4>
     <div class="stack sp-8">${factorRows(d.top_factors.slice(0, 5), true)}</div>
-    <div class="row sp-8" style="gap:8px">${why("det-" + key, d, "More detail")}${why("ti-" + key, x.ti_validator, "Why this fact-check?")}</div>`;
+    <div class="row sp-8" style="gap:8px">${why("det-" + key, d, "More detail")}${why("ti-" + key, x.ti_validator, "Why this fact-check?")}${x.counterfactual ? why("cf-" + key, x.counterfactual, "What would change the answer?") : ""}</div>`;
 }
 function agentTrace(messages) {
   if (!messages || !messages.length) return `<div class="empty">No agent messages yet. Run a round in the Live demo.</div>`;
   return `<div class="feed">${messages.map((m) => `<div class="it"><div><b>${esc(m.sender)} → ${esc(m.receiver)} <span class="pill gray">${esc(m.kind.replace(/_/g, " "))}</span></b>
     <p>${esc(m.explanation ? m.explanation.summary : "")}</p><div class="sp-8">${m.explanation ? why("msg-" + m.seq, m.explanation) : ""}</div></div></div>`).join("")}</div>`;
+}
+
+// ---------------------------------------------------------------- Results page: data provenance, statistics, disambiguation, extra studies
+function dataBadge(R) {
+  const p = R.provenance || {}, d = R.dataset;
+  const [label, cls] = d === "synthetic" ? ["SYNTHETIC generator", "butter"] : d === "cic-ids2017" ? ["CIC-IDS2017", "mint"] : d === "unsw-nb15" ? ["UNSW-NB15", "mint"] : d === "metasploit" ? [p.dataset && String(p.dataset).includes("mock") ? "Lab traffic — MOCK" : "Lab captures", "peach"] : [String(d), "gray"];
+  return `<span class="pill ${cls}" title="Where the numbers come from">${esc(label)}${p.processed ? " · cleaned, time-split" : ""}</span>`;
+}
+function sigBlock(sc, L) {
+  const sig = sc.significance; if (!sig || !sc.per_seed || !sc.per_seed.trustguard) return "";
+  const n = (sc.per_seed.trustguard.mean_f1 || []).length;
+  const rows = [["mean_f1", "Accuracy", true], ["max_asr_rel", "Evasion above control", false], ["clean_discarded", "Good data discarded", false]].flatMap(([k, name]) => Object.entries((sig[k] || {}).vs || {}).filter(([, t]) => t.mean_diff != null).map(([s, t]) => ({ k, name, s, t })));
+  if (!rows.length) return "";
+  const verdictCls = (v) => (/WORSE/.test(v) ? "rose" : /better/.test(v) ? "mint" : "gray");
+  return `<div class="card sp-24"><h3>Is the difference real? (paired tests over ${n} seeds)</h3><p class="sub">TrustGuard minus each other system, same data and seed. Wilcoxon signed-rank test with Holm correction; “no significant difference” is a legitimate result, and with few seeds almost everything lands there.</p>
+    <div class="table-wrap" style="max-height:420px"><table><thead><tr><th>Measure</th><th>Versus</th><th class="num">Difference</th><th class="num">p (Holm)</th><th class="num">Effect size</th><th>Verdict</th></tr></thead><tbody>
+    ${rows.map(({ name, s, t }) => `<tr><td class="small">${esc(name)}</td><td class="small"><b>${esc(L[s] || s)}</b></td><td class="num small">${t.mean_diff > 0 ? "+" : ""}${t.mean_diff.toFixed(3)}</td><td class="num small">${t.p_holm == null ? "–" : t.p_holm < 0.001 ? "<0.001" : t.p_holm.toFixed(3)}</td><td class="num small">${t.dz == null ? "–" : Math.abs(t.dz) === Infinity ? "∞" : t.dz.toFixed(2)}</td><td><span class="pill ${verdictCls(t.verdict)}">${esc(t.verdict)}</span></td></tr>`).join("")}</tbody></table></div></div>`;
+}
+function confusionTable(d, title) {
+  const short = { STABLE: "stable", BENIGN_DRIFT: "drift", POISONING_SUSPECTED: "poisoning", MIXED: "both" };
+  const mx = Math.max(1, ...d.matrix.flat());
+  return `<div><h4 style="font-size:14px">${esc(title)}</h4><p class="xs muted">macro-F1 <b>${d.macro_f1.toFixed(2)}</b> · accuracy ${pct(d.accuracy, 0)}</p>
+    <div class="table-wrap sp-8"><table><thead><tr><th>truth ↓ / said →</th>${d.classes.map((c) => `<th class="num">${short[c]}</th>`).join("")}<th class="num">recall</th></tr></thead><tbody>
+    ${d.classes.map((c, i) => `<tr><td class="small"><b>${short[c]}</b></td>${d.matrix[i].map((v, j) => `<td class="num" style="background:${v ? (i === j ? "var(--mint-s)" : "var(--rose-s)") : "transparent"};opacity:${v ? 0.45 + 0.55 * v / mx : 1}">${v}</td>`).join("")}<td class="num small">${d.per_class[c].support ? pct(d.per_class[c].recall, 0) : "–"}</td></tr>`).join("")}</tbody></table></div></div>`;
+}
+function disambBlock(sc) {
+  const d = sc.disambiguation; if (!d) return "";
+  const dl = d.delays || {};
+  return `<div class="card sp-24"><h3>Can the Judge tell natural change from sabotage?</h3><p class="sub">The headline claim, scored directly: for every round the simulator knows whether the traffic changed and whether the data was poisoned.</p>
+    <div class="grid g3" style="gap:20px;align-items:start">${confusionTable(d.judge, "Drift–Poison Judge")}${Object.entries(d.baselines || {}).map(([k, b]) => confusionTable(b, "Sanity check: " + k.replace(/_/g, "-"))).join("")}</div>
+    ${Object.keys(dl).length ? `<div class="row wrap sp-16" style="gap:10px">${Object.entries(dl).map(([k, v]) => `<span class="chip">${esc(k.replace(/_/g, " "))} <b>${v.median == null ? "never" : v.median + " round(s)"}</b>${v.never ? ` <span class="xs faint">(${v.never}/${v.n} runs never)</span>` : ""}</span>`).join("")}</div>` : ""}
+    <p class="xs faint sp-8">${d.n_rounds_scored} rounds scored. If the Judge does not clearly beat the one-signal sanity checks, the “disambiguation” claim is not supported by this scenario.</p></div>`;
+}
+async function loadExtraResults() {
+  const box = $("#extra-res"); if (!box) return;
+  const get = (n) => api("/api/eval/extra/" + n).catch(() => null);
+  const [op, sens, ret, det, tie] = await Promise.all([get("operating_point"), get("sensitivity"), get("retrieval_eval"), get("detector_eval"), get("ti_effect")]);
+  const out = [];
+  if (op) {
+    const c = op.curve;
+    out.push(`<div class="card sp-24"><h3>Judge operating point</h3><p class="sub">Poison caught versus good data discarded as the Judge's threshold changes (development seeds). The threshold was chosen by a rule fixed in advance: highest poison recall with at most ${pct(op.max_clean_discard, 0)} good data discarded${op.feasible ? "" : " — <b>no threshold met the rule</b>, so the least-discard point was used"}.</p>
+      ${lineChart({ labels: c.map((r) => String(r.q_normal)), yMin: 0, yMax: 1, height: 230, yFmt: (v) => pct(v), series: [{ color: "#35B592", values: c.map((r) => r.poison_recall) }, { color: "#E8688E", values: c.map((r) => r.clean_discarded_poisoned) }, { color: "#F28D5E", values: c.map((r) => r.quarantine_rate_clean_drift), dash: true }] })}
+      <div class="legend"><span><i style="background:#35B592"></i>Poison caught</span><span><i style="background:#E8688E"></i>Good data discarded (attacked batches)</span><span><i style="background:#F28D5E"></i>Held back in a calm, clean batch</span></div>
+      <p class="small sp-8">Chosen threshold: <b>${op.chosen.q_normal}</b> (poison caught ${pct(op.chosen.poison_recall, 0)}, good data discarded ${pct(op.chosen.clean_discarded_poisoned, 1)}).</p></div>`);
+  }
+  if (sens) {
+    out.push(`<div class="card sp-24"><h3>How sensitive is TrustGuard to its settings?</h3><p class="sub">One setting changed at a time (development seeds), scenario “${esc(sens.scenarios[0])}”. Flat lines mean the result does not depend on that setting.</p><div class="grid g3" style="gap:18px">
+      ${Object.entries(sens.knobs).map(([k, v]) => `<div><h4 style="font-size:13px">${esc(v.title)}</h4>${lineChart({ labels: v.points.map((p) => String(p.value)), yMin: 0, yMax: 1, height: 170, width: 360, series: [{ color: "#35B592", values: v.points.map((p) => p[sens.scenarios[0]].mean_f1) }, { color: "#E8688E", values: v.points.map((p) => Math.max(0, p[sens.scenarios[0]].max_asr_rel || 0)) }] })}</div>`).join("")}</div>
+      <div class="legend sp-8"><span><i style="background:#35B592"></i>Accuracy</span><span><i style="background:#E8688E"></i>Evasion above control</span></div></div>`);
+  }
+  if (ret) {
+    out.push(`<div class="card sp-24"><h3>Does the threat library help, and can it be attacked?</h3><p class="sub">${esc(ret.note)}</p><div class="table-wrap" style="max-height:360px"><table><thead><tr><th>Retrieval setting</th><th class="num">recall@${ret.k}</th><th class="num">MRR</th><th class="num">poison in top ${ret.k}</th></tr></thead><tbody>
+      ${Object.entries(ret.settings).map(([n, v]) => `<tr><td class="small">${esc(n.replace(/ \| /g, " · "))}</td><td class="num small">${v.macro.recall.toFixed(2)}</td><td class="num small">${v.macro.mrr.toFixed(2)}</td><td class="num small" style="${v.macro.poison > 0.05 ? "color:var(--rose-d);font-weight:700" : ""}">${pct(v.macro.poison, 0)}</td></tr>`).join("")}</tbody></table></div>
+      <h4 class="sp-16" style="font-size:14px">Trust scorer against each kind of library poisoning</h4><div class="row wrap sp-8" style="gap:8px">${Object.entries(ret.trust_scorer_by_poison_kind).filter(([k]) => !k.startsWith("_")).map(([k, v]) => `<span class="pill ${v.recall >= 1 ? "mint" : "rose"}">${esc(k.replace(/_/g, " "))}: ${pct(v.recall, 0)} blocked</span>`).join("")}</div>
+      <p class="xs faint sp-8">Pink = attacks the trust scorer does not (fully) stop. ${esc(ret.kb.library)}.</p></div>`);
+  }
+  if (det) {
+    out.push(`<div class="card sp-24"><h3>The detector itself</h3><p class="sub">${esc(det.data)} — ${esc(det.note)}</p><div class="table-wrap"><table><thead><tr><th>Variant</th><th class="num">Macro-F1</th><th class="num">Balanced acc.</th><th class="num">MCC</th><th class="num">PR-AUC</th><th class="num">FPR at 95% TPR</th></tr></thead><tbody>
+      ${Object.entries(det.variants).map(([n, v]) => `<tr><td class="small"><b>${esc(n)}</b></td><td class="num small">${v.macro_f1.toFixed(3)}</td><td class="num small">${v.balanced_acc.toFixed(3)}</td><td class="num small">${v.mcc.toFixed(3)}</td><td class="num small">${v.pr_auc == null ? "–" : v.pr_auc.toFixed(3)}</td><td class="num small">${v.fpr_at_95tpr == null ? "–" : pct(v.fpr_at_95tpr, 1)}</td></tr>`).join("")}</tbody></table></div>
+      ${det.calibration_by_regime ? `<p class="small muted sp-8">Calibration error (lower is better) by how much the traffic has drifted: ${Object.entries(det.calibration_by_regime).map(([s, v]) => `drift ${s}: raw <b>${v.raw.toFixed(3)}</b> → temperature-scaled <b>${v.temperature.toFixed(3)}</b>`).join(" · ")}. Calibration fitted on today's data does not automatically hold under drift.</p>` : ""}</div>`);
+  }
+  if (tie) {
+    out.push(`<div class="card sp-24"><h3>Does the AI second opinion help the fact-checker?</h3><p class="sub">${tie.mock ? '<span class="pill butter">MOCK model</span> ' : ""}${esc(tie.note)}</p><div class="table-wrap"><table><thead><tr><th>Scenario</th><th>Mode</th><th class="num">Accuracy</th><th class="num">Evasion above control</th><th class="num">Poison caught</th><th class="num">Good data discarded</th></tr></thead><tbody>
+      ${Object.entries(tie.scenarios).flatMap(([sc, modes]) => Object.entries(modes).map(([m, v]) => `<tr><td class="small">${esc(sc)}</td><td class="small"><b>${esc(m)}</b></td><td class="num small">${pct(v.mean_f1, 1)}</td><td class="num small">${pct(v.max_asr_rel, 0)}</td><td class="num small">${v.poison_recall == null ? "–" : pct(v.poison_recall, 0)}</td><td class="num small">${v.clean_discarded == null ? "–" : pct(v.clean_discarded, 1)}</td></tr>`)).join("")}</tbody></table></div></div>`);
+  }
+  box.innerHTML = out.join("");
 }

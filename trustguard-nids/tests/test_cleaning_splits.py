@@ -128,3 +128,27 @@ def test_raw_fallback_cleans_in_memory(tmp_path):
     fake_cic(700, 1, s=0.5).to_csv(d / "Tuesday.csv", index=False)
     st = load_dataset("cic-ids2017", d)
     assert st.provenance["processed"] is False and len(st.phases) == 2
+
+
+def test_feature_set_eval_on_processed_fixture(prepared, tmp_path):
+    from trustguard.evaluation.detector_eval import run_feature_set_eval
+    r = run_feature_set_eval(prepared, tmp_path / "f.json")
+    assert set(r["feature_sets"]) == {"universal-13", "rich-10"} or len(r["feature_sets"]) == 2
+    assert r["train_blocks"] == ["Monday-WorkingHours", "Tuesday-WorkingHours"] and r["test_blocks"] == ["Wednesday-workingHours"]
+    for m in r["feature_sets"].values():
+        assert 0 <= m["macro_f1"] <= 1
+
+
+def test_cross_dataset_transfer_on_fabricated_streams(tmp_path):
+    from trustguard.evaluation.cross_dataset import run_cross_dataset
+    from trustguard.data.cleaning import clean_frame
+    from trustguard.data.loaders import UNSW_REQUIRED, _to_xy, map_unsw_label
+    cic, _ = clean_frame(fake_cic(1500, 0, dirty=False), map_cic_label, protect=CIC_REQUIRED)
+    uns, _ = clean_frame(fake_unsw(1500, 1), map_unsw_label, label_col="attack_cat", protect=UNSW_REQUIRED)
+    a = RealStream([_to_xy(cic.iloc[:750], "cic-ids2017"), _to_xy(cic.iloc[750:], "cic-ids2017")], "cic-ids2017")
+    b = RealStream([_to_xy(uns.iloc[:750], "unsw-nb15"), _to_xy(uns.iloc[750:], "unsw-nb15")], "unsw-nb15")
+    r = run_cross_dataset(out_path=tmp_path / "x.json", streams=(a, b))
+    assert set(r["directions"]) == {"cic-ids2017 → unsw-nb15", "unsw-nb15 → cic-ids2017"}
+    d = r["directions"]["cic-ids2017 → unsw-nb15"]
+    assert d["static"]["macro_f1"] > 0.5 and d["in_domain_reference"]["macro_f1"] >= d["static"]["macro_f1"] - 0.05
+    assert d["few_shot"]["n_target_samples"] > 0 and (tmp_path / "x.json").exists()

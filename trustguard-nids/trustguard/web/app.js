@@ -500,9 +500,10 @@ async function renderLog() {
 }
 
 // ================================================================ RESULTS
-const SYS_COLOR = { static: "#B7BCD6", "always-update": "#E8688E", "drift-adaptive": "#F28D5E", "poison-defended": "#6DB7E6", "rag-nids": "#B79BE8", trustguard: "#35B592" };
+const SYS_COLOR = { static: "#B7BCD6", "always-update": "#E8688E", "drift-adaptive": "#F28D5E", "poison-defended": "#6DB7E6", "rag-nids": "#B79BE8", trustguard: "#35B592",
+  adwin: "#D9A441", "replay-reservoir": "#9AA5E8", "replay-window": "#7F8FD6", cleanlab: "#C98FD8", roni: "#E3A0B8", spectral: "#8CC9B6", combined: "#5E7F9E" };
 const METRICS = [
-  ["mean_f1", "Accuracy (macro-F1)", true, true], ["max_asr", "Back-door evasion (worst round)", false, true], ["final_fpr", "False alarms", false, true],
+  ["mean_f1", "Accuracy (macro-F1)", true, true], ["max_asr", "Back-door evasion (absolute)", false, true], ["max_asr_rel", "Evasion above clean control", false, true], ["final_fpr", "False alarms", false, true],
   ["final_miss", "Attacks missed", false, true], ["poison_recall", "Poison caught", true, true], ["clean_discarded", "Good data discarded", false, true],
 ];
 async function pageResults(view) {
@@ -529,17 +530,19 @@ function renderResults() {
   const cell = (s, k, pc) => { const v = sm[s][k]; if (!v) return '<td class="num faint">–</td>'; const isb = best[k] === s; return `<td class="num" style="${isb ? "font-weight:800;color:var(--mint-d);background:var(--mint-s)" : ""}">${pc ? pct(v[0], 1) : num(v[0], 3)}${v[1] >= 0.0005 ? `<span class="xs faint"> ±${pc ? (v[1] * 100).toFixed(1) : v[1].toFixed(3)}</span>` : ""}</td>`; };
   box.innerHTML = `
   <div class="seg fade" id="scn" style="margin-bottom:18px">${Object.entries(R.scenarios).map(([k, v]) => `<button data-s="${k}" class="${k === S.resultsScn ? "on" : ""}">${esc(v.title.replace(/\s*\(.*\)/, ""))}</button>`).join("")}</div>
-  <div class="card fade"><h3>${esc(sc.title)}</h3><p class="sub">${sc.rounds} update rounds · ${R.seeds.length} seed(s) · dataset: ${esc(R.dataset)}</p>
+  <div class="card fade"><h3>${esc(sc.title)}</h3><p class="sub">${dataBadge(R)} ${sc.rounds} update rounds · ${R.seeds.length} seed(s)${R.protocol ? ` (${esc(R.protocol.name)} protocol: ${R.protocol.name === "test" ? "seeds never used for tuning" : "development seeds — do not quote as results"})` : ""}</p>
     ${take.length ? `<div class="callout mint">${I.check}<div>${take.map((t) => `<p>${t}</p>`).join("")}</div></div>` : ""}
     <div class="table-wrap sp-16"><table><thead><tr><th>System</th>${METRICS.map(([, n]) => `<th class="num">${n}</th>`).join("")}</tr></thead><tbody>
     ${Object.keys(sm).map((s) => `<tr style="${s === "trustguard" ? "background:var(--surface-2)" : ""}"><td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${SYS_COLOR[s] || "#999"};margin-right:9px"></span><b>${esc(L[s] || s)}</b></td>${METRICS.map(([k, , , pc]) => cell(s, k, pc)).join("")}</tr>`).join("")}</tbody></table></div>
-    <p class="xs faint sp-8">Green = best in column. ASR (“evasion”) counts only attacks the model would otherwise catch. “Poison caught / good data discarded” apply to systems that filter data.</p></div>
+    <p class="xs faint sp-8">Green = best in column. ASR (“evasion”) counts only attacks the model would otherwise catch; stamping the trigger disturbs some flows even for a clean model, so <b>“Evasion above clean control”</b> subtracts that floor (0 = no back door). “Poison caught / good data discarded” apply to systems that filter data.</p></div>
   <div class="grid g2 sp-24" style="gap:22px"><div class="card"><h3>Accuracy</h3><p class="sub">Higher is better</p>${bars(sm, "mean_f1", L, true)}</div><div class="card"><h3>Back-door evasion (worst round)</h3><p class="sub">Lower is better</p>${bars(sm, "max_asr", L, false)}</div></div>
   ${sc.runs.trustguard && sc.runs.trustguard[0].per_round ? `<div class="card sp-24"><h3>Round-by-round accuracy</h3><p class="sub">Mean over seeds. Pink bands = poisoned rounds.</p><div class="legend">${Object.keys(sm).map((s) => `<span><i style="background:${SYS_COLOR[s]}"></i>${esc(L[s] || s)}</span>`).join("")}</div>${roundChart(sc)}</div>` : ""}
   ${sm["rag-nids"] && sm["rag-nids"].kb_integrity ? kbTable(sm, L) : ""}
-  ${ablationBlock(R)}${sweepBlock(R)}
-  <div class="callout butter sp-24">${I.info}<div><b>Read these results with care.</b><p class="small">The main numbers come from a synthetic flow generator that mimics CIC-IDS2017 / UNSW-NB15 and has controllable drift — the full datasets can’t be bundled. The loaders for the real CSVs are included (see README); results on the real data may differ. The threat-intel library is a curated sample, and the simulated attacks are the ones the system was designed for: adaptive attackers who know the defence could do better.</p></div></div>`;
+  ${sigBlock(sc, L)}${disambBlock(sc)}
+  ${ablationBlock(R)}${sweepBlock(R)}<div id="extra-res"></div>
+  <div class="callout butter sp-24">${I.info}<div><b>Read these results with care.</b><p class="small">${R.dataset === "synthetic" ? "These numbers come from a synthetic flow generator that mimics CIC-IDS2017 / UNSW-NB15 and has controllable drift. The cleaning, splitting and loaders for the real CSVs are included (see README), but real-dataset results must be produced by running the documented commands on files you download; they may differ." : "These numbers come from the dataset named in the badge, cleaned and split in time order as described in its dataset card; lab and benchmark traffic still differ from production traffic."} The threat-intel library is a curated sample, and the simulated attacks are the ones the system was designed for: adaptive attackers who know the defence could do better.</p></div></div>`;
   $("#scn").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; S.resultsScn = b.dataset.s; renderResults(); };
+  loadExtraResults();
 }
 function bars(sm, k, L, hi) {
   const rows = Object.entries(sm).filter(([, r]) => r[k]);
