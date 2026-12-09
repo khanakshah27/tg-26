@@ -67,17 +67,24 @@ new batch ──► Drift–Poison Disambiguation Agent ──► Threat-Intel V
 * **Gated Adaptation & Recovery Agent** (`agents/adaptation.py`). Retrains a candidate from accepted samples and a replay buffer. A candidate is rejected if it loses more than 2.5 macro-F1 points on a trusted validation set, or if the evasion rate under any previously discovered trigger rises. Every accepted model is a numbered version that can be rolled back. Held samples go to a quarantine store.
 * **Explainer** (`genai/rag.py`, with `intel/explain.py` as the deterministic fallback). A language model writes structured, cited claims from trust-filtered evidence; every claim is validated against the retrieved set, and failures fall back to the evidence-only template.
 
-## Datasets
+## Real datasets (cleaning, leakage control, richer features)
 
-By default the project uses a built-in **synthetic flow generator** (13 universal flow features, 7 classes) with a controllable drift knob, because the real datasets are far too large to bundle. Real-data loaders are included:
+By default the app uses a built-in **synthetic flow generator** (13 universal flow features, 7 classes) with a controllable drift knob, because the real datasets are far too large to bundle. The pipeline for the real ones is implemented and unit-tested on small fabricated frames, but **no real-dataset numbers are included in this repository**: they must be produced by you, on files you download, with the commands below.
 
-1. Download CIC-IDS2017 "MachineLearningCSV" files and/or UNSW-NB15 (training/testing-set CSVs).
-2. Put them under `data/real/cic-ids2017/` and `data/real/unsw-nb15/`.
-3. Run `python scripts/run_experiments.py --dataset cic-ids2017` (or `unsw-nb15`).
+1. Download the official files (this project never downloads them): **CIC-IDS2017** "MachineLearningCSV" from https://www.unb.ca/cic/datasets/ids-2017.html, **UNSW-NB15** training/testing-set CSVs from https://research.unsw.edu.au/projects/unsw-nb15-dataset.
+2. Clean, split and cap them, and write a dataset card:
+   ```bash
+   python scripts/prepare_datasets.py --dataset cic-ids2017 --raw /path/to/MachineLearningCSV            # add --cic-corrections for the data-only published fixes
+   python scripts/prepare_datasets.py --dataset unsw-nb15  --raw /path/to/UNSW-NB15-sets
+   ```
+   Output goes to `data/processed/<dataset>/` with `CARD.md` (rows before/after per class, duplicates, NaN/inf, impossible values, dropped columns, per-block train/test counts, selected features), `manifest.json` (the split, recorded in every results JSON) and `selected_features.json`.
+3. Use it: `python scripts/run_experiments.py --dataset cic-ids2017 --jobs 4`, `TRUSTGUARD_DATASET=cic-ids2017 python run.py`, `python scripts/run_detector_eval.py --processed data/processed/cic-ids2017` (universal 13 features vs the richer set), `python scripts/run_xai_eval.py --dataset cic-ids2017`.
 
-To run the **web app** on real data instead: `TRUSTGUARD_DATASET=cic-ids2017 python run.py`.
+What the pipeline does (`trustguard/data/cleaning.py`, `splits.py`, `features_rich.py`): normalises column names and label spellings; ±inf → NaN and **drops** those rows (imputing rate features would invent values; `--impute` is available); drops impossible negatives and exact duplicates; drops constant columns; logs every step. **Splits are time-ordered**: whole capture days are blocks, inside a block earlier rows are the train pool and later rows the test pool with an embargo gap, so train and test never share flows from the same burst; class caps apply to train pools only, while test pools keep the natural class imbalance. UNSW-NB15 uses the official train/test partitions. Drift on real data comes from the temporal order of the blocks. The richer feature set (~36 columns by mutual information on the **training split only**; no IPs, ports, ids or timestamps) is used for the detector study; the full pipeline (Judge, trigger inspection, explanations) runs on the 13 universal features. Only the data-only subset of the published CIC-IDS2017 corrections (Engelen et al. 2021) is implemented; the label corrections need the authors' re-processed files.
 
-Drift on real data comes from sampling progressively from the earliest to the latest capture files. Columns are mapped onto the universal schema in `trustguard/data/loaders.py`; classes: Benign, DoS, DDoS, PortScan, BruteForce, WebExploit, Botnet.
+Cross-dataset generalisation (train on CIC-IDS2017, test on UNSW-NB15 and back, 13 universal features) is `trustguard.evaluation.cross_dataset.run_cross_dataset`.
+
+Classes: Benign, DoS, DDoS, PortScan, BruteForce, WebExploit, Botnet.
 
 ## Real threat feeds
 
@@ -85,36 +92,35 @@ Drift on real data comes from sampling progressively from the earliest to the la
 python scripts/fetch_threat_feeds.py            # MITRE ATT&CK + CISA KEV  (add --nvd 200 for NVD)
 ```
 
-This writes signed entries to `data/kb/feeds.json`; the app merges them into the built-in library on the next start. (Tested with ATT&CK and KEV: ≈700 extra entries, all of which pass trust checks.)
+This writes signed entries to `data/kb/feeds.json`. Experiments and the app now use **seed + feeds** as the default library when the file exists (every result records which library was used and its size); otherwise the curated 60-entry seed is used and the result says so.
+
+## Evaluation protocol (what makes the numbers credible)
+
+* **Dev vs test seeds.** Thresholds (Judge operating point), calibration, detector and baseline hyper-parameters, prompts and the choice of scenarios for tuning are fixed on **dev seeds 0–4** (`scripts/tune_detector.py`, `tune_dev.py`, `operating_point.py`; grids and rules in the scripts, outputs in `results/`). Headline tables use **disjoint test seeds 100–119**. Never tune on the test seeds; `--protocol dev` exists for development runs and the results file records which protocol was used.
+* **≥ 10 seeds, 12 rounds**, mean ± std, 95 % bootstrap CIs, **paired Wilcoxon tests with Holm correction** of TrustGuard against every system per scenario, effect sizes (Cohen's dz), win rates.
+* **The headline task is scored directly**: the Judge's drift-vs-poisoning verdict per round against simulator ground truth (confusion matrix, per-class F1, macro-F1) next to one-signal sanity baselines, plus drift-detection delay, time to quarantine and time to recover.
+* **Back-door metric.** ASR is reported absolutely and **relative to a clean-trained control** (stamping a trigger disturbs some flows even for a clean model, so ≈0.3 was the "floor" in earlier versions), plus the trigger-induced misclassification rate on held-out clean flows.
+* **Baselines get equal treatment**: same detector, buffer and one retrain per round, a small documented grid tuned on dev seeds with the same objective. Systems: Static, Always-update, Drift-adaptive, ADWIN, Replay (reservoir / window), Poison-defended (k-NN), Confident-learning, RONI, Spectral-signature, **Combined (ADWIN + confident learning + RONI)**, RAG-NIDS, TrustGuard (and a non-deployable Oracle trained on clean data, used to define "recovered").
+* **Scenarios**: label flip, class-pair flips, random noise, 70 % hostile batches, constant / **varying** / **two-part distributed** / **clean-label** backdoors, gradual / abrupt / **recurring** / **new-family** drift, **adaptive attackers** (thin poison under thresholds; trigger made of natural-drift values), poisoned and **lured** threat libraries. Poison-rate sweeps at 1, 2, 5, 10, 20, 30 %; sensitivity curves for the Judge threshold, trust threshold, gate tolerance, buffer size and batch size (`scripts/run_sensitivity.py`).
+* **Cost**: wall-clock per batch and per agent stage, peak RSS (`results/RESULTS.md`, `scripts/profile_batch.py`).
 
 ## Reproducing the experiments
 
 ```bash
-python scripts/run_experiments.py --quick               # a few minutes, 1 seed
-python scripts/run_experiments.py --seeds 3             # full run (what the Results page shows)
+make reproduce-quick        # < 10 min smoke profile (2 test seeds, 6 rounds, 4 scenarios); JOBS=8 make reproduce-quick
+make reproduce              # everything: tuning on dev seeds, headline experiments on test seeds, all studies (hours; JOBS=8)
+python scripts/run_experiments.py --jobs 8 --resume     # just the headline experiments, resumable (cache in results/cache/)
+python scripts/update_readme_results.py                 # regenerate the results section below from results/experiments.json
+python -m pytest -q                                      # about 5 minutes
 ```
 
-Output: `results/experiments.json` (read by the app) and `results/RESULTS.md`. Scenarios: clean drift, abrupt drift, label flipping, backdoor, drift+flip, drift+backdoor, drift + both attacks + poisoned knowledge base. Systems: Static, Always-update, Drift-adaptive, Poison-defended (k-NN filter), RAG-NIDS (no trust), TrustGuard. Ablations remove the judge, TI validation, trust scoring, the gate, influence, trigger inspection or label evidence.
+Studies and their outputs: `run_experiments.py` → `results/experiments.json`, `RESULTS.md`; `tune_detector.py`, `tune_dev.py`, `operating_point.py` → `detector_params`/`tuned_params`, `tuning_dev.json`, `operating_point.json`; `run_sensitivity.py` → `sensitivity.json`; `run_detector_eval.py` → `detector_eval.json`; `run_retrieval_eval.py` → `RETRIEVAL_EVAL.md`; `run_xai_eval.py` → `XAI_EVAL.md`; `run_ti_effect.py` → `ti_effect.json`; `run_llm_eval.py` → `LLM_EVAL.md`; `export_human_review.py` → `llm_human_review.csv`.
 
-```bash
-pytest                                                   # about a minute; tests data, intel, agents, LLM layer, XAI, red-team guardrails and API
-```
+## Results at a glance
 
-## Results at a glance (synthetic data, 3 seeds, 6 rounds)
-
-Back-door evasion ("ASR", worst round; lower is better). Even a clean static model scores about 0.23–0.33 here because stamping a trigger perturbs some flows regardless, so **about 0.3 means "no back door"**.
-
-| Scenario | Always-update | Drift-adaptive | Poison-defended (k-NN) | RAG-NIDS | **TrustGuard** |
-|---|---|---|---|---|---|
-| Back door only | 1.00 | 0.23 | 0.76 | 0.23 | **0.33** |
-| Drift + back door | 1.00 | 1.00 | 0.83 | 1.00 | **0.29** |
-| Drift + both attacks + poisoned library | 1.00 | 1.00 | 0.88 | 1.00 | **0.29** |
-
-Accuracy (macro-F1): all adaptive systems reach 0.90–0.95. TrustGuard is **not** the most accurate everywhere: under drift + label flipping the k-NN "poison-defended" baseline is slightly ahead (0.907 vs 0.896), and under clean drift the undefended adaptive systems are about 0.6 points ahead because TrustGuard holds back some good data (about 3–7 % of clean samples). In "back door only", Drift-adaptive and RAG-NIDS match the static model exactly because they never adapted when no drift was detected.
-
-Ablations (drift scenarios): removing the **trigger inspection** or the **Judge** brings the back door back (ASR 0.77–0.99); removing the **label-consistency evidence** sharply cuts poison recall; removing **trust scoring** drops threat-library integrity from 1.00 to 0.50. Removing the **update gate** or **TI validation** changed little in these runs: the gate never needed to fire, so this benchmark does not show those two to be necessary.
-
-Full tables, per-round curves and sweeps: the app's **Results** page and `results/RESULTS.md`.
+<!-- RESULTS:START -->
+(run `python scripts/update_readme_results.py` after `scripts/run_experiments.py`)
+<!-- RESULTS:END -->
 
 ## AI layer: language models, RAG and explainability
 
@@ -149,14 +155,24 @@ Six frozen tasks (grounded explanation, explanation under every kind of poisoned
 
 TrustGuard does **not** launch attacks and does not drive Metasploit. You can bring labelled traffic you captured in an isolated lab you own (flow CSV or classic pcap) and feed it through the pipeline, with guardrails enforced in code: private addresses only, an explicit `redteam_allowlist.yaml`, and `TRUSTGUARD_REDTEAM_I_OWN_THESE_TARGETS=yes`. Tool-module metadata can be imported into the signed knowledge base as a deliberately low-authority source. Without a capture a **mock lab** (synthetic flows tagged `mock-metasploit`) is used and labelled as mock. Guide: [docs/METASPLOIT_LAB.md](docs/METASPLOIT_LAB.md). `python scripts/run_experiments.py --dataset metasploit` runs the experiments on lab captures (or the mock fixtures, and says which).
 
+## What is and is not claimed
+
+**Claimed (and measured, with the caveats in the protocol above):** a Drift–Poison Judge plus a gated updater reduces back-door evasion and label-poisoning damage compared with the baselines on the simulator's attacks; the system reports where it fails (adaptive attackers, library poisoning kinds that evade the trust scorer); the pipeline is explainable at every phase; the GenAI layer is guard-railed and measured.
+
+**Not claimed:** performance on real traffic (no real-dataset result is committed; you must run it); robustness against attackers who know the defence; that any component is necessary where the ablation shows no effect (the README's auto-generated results section and `results/RESULTS.md` state this per scenario); anything about real LLMs (committed LLM results are **mock-model** results); that lab traffic represents production traffic. Synthetic, real-dataset, mock-LLM and real-LLM results are always labelled separately; results that do not support a claim stay in the tables.
+
 ## Limitations
 
-* Headline experiments use **synthetic** flows; CIC-IDS2017 / UNSW-NB15 loaders are included but the data is not bundled.
+* Headline experiments use **synthetic** flows; the CIC-IDS2017 / UNSW-NB15 pipeline is implemented and tested on fabricated fixtures only. Real-dataset behaviour is unknown until you run it.
+* The synthetic generator, the behavioural-indicator vocabulary and the seed library were co-designed; the held-out retrieval queries reduce but do not remove that bias. Real feeds change retrieval quality and must be re-evaluated.
+* Attackers: the new scenarios include adaptive variants (thin poisoning, drift-mimicking trigger, trust-maximising and lure library entries) but not a fully adaptive, defence-aware optimiser. The trust scorer does **not** stop the `lure` and `trust_maximiser` library attacks (see `results/RETRIEVAL_EVAL.md`).
+* The Judge's trigger inspection is built for constant feature values; varying and distributed triggers are measured, not solved.
+* Temperature calibration fitted on in-distribution validation data does not hold under drift (measured in `results/detector_eval.json`).
+* The MLP detector member and class-weighting are kept only if they help on the dev split; the dev-split gains were small.
+* Counterfactuals and the update-gate "what if" are search/proxy explanations, labelled as such.
+* LLM evaluations depend on prompt design and the models available; mock-model numbers are not real-model results; LLM-as-judge has bias; the real providers have not been exercised against live services in this repository's test environment.
 * Lab traffic (from any attack tool) has different statistics from production traffic; mock lab data is synthetic.
-* LLM evaluations depend on prompt design and the models available; mock-model numbers are not real-model results; LLM-as-judge has bias.
-* Attackers are non-adaptive (label flipping, fixed back-door trigger, simple knowledge-base poisoning).
-* The LLM layer was tested offline with the mock model and mocked HTTP; the real providers have not been exercised against live services in this repository's test environment.
-* The XAI counterfactual for the update gate is a cheap proxy (depth-limited random forest), stated as such in the UI.
+* This is a research prototype, not a production IDS.
 
 ## Layout
 
@@ -172,20 +188,10 @@ trustguard/
   xai/                     Explanation schema, attribution, per-phase explainers, quality metrics
   redteam/                 guardrails, mock lab, pcap/CSV import, KB import, lab dataset stream
   agents/                  disambiguator, TI validator, detector, adaptation, orchestrator, coordinator
-  evaluation/              baselines, experiments, report
+  evaluation/              baselines, experiments, runner, metrics, stats, retrieval/detector/LLM/XAI studies, report
   api/                     FastAPI server + lab session
   web/                     index.html, style.css, app.js  (hand-written SPA, no build step)
-scripts/                   run_experiments.py, run_llm_eval.py, run_xai_eval.py, fetch_threat_feeds.py
-llm_models.yaml  redteam_allowlist.yaml  .env.example  docs/
+scripts/                   prepare_datasets, run_experiments, tune_*, operating_point, run_sensitivity, run_*_eval, reproduce_all.sh, ...
+llm_models.yaml  redteam_allowlist.yaml  .env.example  docs/  CONTRIBUTING.md  Makefile
 tests/  results/  data/
 ```
-
-## Honest limitations
-
-* Headline numbers come from **synthetic data**. The CIC-IDS2017/UNSW-NB15 loaders pass tests on header-conformant sample files but were **not run on the full original datasets**, so results on them may differ.
-* The behavioural-indicator vocabulary and the seed library were designed together, which flatters retrieval. With real feeds, retrieval quality should be re-validated.
-* The poisoned-knowledge-base simulation is crude, and attackers are **non-adaptive** (targeted label flipping and a constant-value trigger). An attacker aware of the defence (varying triggers, clean-label poisoning, crafting entries to score high on trust) is out of scope.
-* Trigger inspection assumes triggers are constant feature values.
-* A simple k-NN filter matches TrustGuard when there is no drift; TrustGuard's advantage appears when drift and poisoning coincide.
-* The trusted validation set is assumed clean; if the world drifts far from it the gate becomes conservative.
-* This is a research prototype, not a production IDS.

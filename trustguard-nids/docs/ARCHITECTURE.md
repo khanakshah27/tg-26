@@ -65,3 +65,22 @@ Quality metrics (`scripts/run_xai_eval.py`, `results/XAI_EVAL.md`): **faithfulne
 1 Detector → Judge (`batch_scored`) · 2 Judge → TI Validator (`verdict`) · 3 TI Validator → Trust Auditor (`label_checks`) · 4 Trust Auditor → Safe Updater (`kb_integrity`) ·
 5 Safe Updater → Explainer (`update_decision`) · 6 Explainer → Summariser (`alert_explained`) · 7 Summariser → Recommender (`summary`) · 8 Recommender → analyst (`recommendations`).
 Each message is written to the audit log (`agent → receiver: kind`) and shown in the UI under *Safety log → Agent conversation*.
+
+## Evaluation architecture
+
+```
+data/            synthetic generator ─┐
+                 real CSVs ─ cleaning ─ time-ordered blocks (train pool | embargo | test pool) ─ RealStream ─┤  sample(...)  = adaptation batches
+redteam/         lab captures / mock ───────────────────────────────────────────────────────────────────────┘  sample_test() = held-out evaluation flows
+evaluation/
+  experiments.py   World (schedule, poison, stamper) → run_one(system) → per-round metrics → finalize (CIs, paired tests, disambiguation, delays)
+  runner.py        (scenario, system, seed, rounds, rate, dataset, params) tasks, joblib-parallel, cached in results/cache/ (--resume)
+  metrics.py       detector metrics, relative ASR, verdict confusion, delays      stats.py  bootstrap, Wilcoxon, Holm, effect sizes
+  baselines.py     Static, Always-update, Drift-adaptive, ADWIN, Replay, k-NN, Confident learning, RONI, Spectral, Combined, RAG, Oracle
+  retrieval_eval / detector_eval / cross_dataset / xai_eval / ti_effect / llm_eval / human_review     the individual studies
+```
+
+**Seed discipline.** Anything that is tuned (detector parameters, baseline grids, the Judge operating point, prompts) uses `DEV_SEEDS`; headline tables use `TEST_SEEDS`.
+`run_task` is deterministic in its arguments, so a cached task is exactly reproducible, and the cache key includes a protocol version that must be bumped when the experiment code changes results.
+
+**Leakage control.** `RealStream` keeps train and test pools disjoint (time-ordered with an embargo); the synthetic generator is memoryless so independent draws are disjoint by construction. The harness always evaluates on `sample_test` flows.

@@ -11,3 +11,6 @@ data/kb/feeds.json
 data/redteam_captures/
 *.pcap
 data/redteam_audit.jsonl
+results/cache/
+data/processed/
+.cache/
