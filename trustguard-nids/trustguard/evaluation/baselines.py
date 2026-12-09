@@ -133,3 +133,9 @@ class RagNIDS(DriftAdaptiveNIDS):
         super().__init__(fs, seed, buffer_cap)
         self.retriever = TrustScoredRetriever(kb, trust_on=False, as_of=as_of)
         self.explainer = Explainer(self.retriever, backend="template")
+
+
+class OracleNIDS(NaiveAdaptiveNIDS):
+    """Upper reference: retrains on the CLEAN version of every batch (never poisoned). Not a deployable system;
+    it defines the 'clean-world' macro-F1 used for time-to-recover."""
+    name = "Oracle (clean data)"

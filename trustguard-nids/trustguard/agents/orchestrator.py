@@ -97,6 +97,8 @@ class TrustGuardNIDS:
         U = self.updater
         det = self.detector
 
+        t_stage = {}
+        tt = time.time()
         # 1 -- Drift–Poison Judge
         if cfg.use_disambiguation:
             rep = self.judge.analyse(det, U.Xbuf, U.ybuf, Xb, yb, U.Xv, U.yv)
@@ -105,6 +107,7 @@ class TrustGuardNIDS:
         self.log("Drift–Poison Judge", f"Verdict: {rep.verdict}", " ".join(rep.notes),
                  "warn" if "POISON" in rep.verdict or rep.verdict == "MIXED" else "info")
 
+        t_stage["judge"] = time.time() - tt; tt = time.time()
         # 2 -- Threat-Intel Validator
         if cfg.use_ti:
             ti = self.ti.validate(Xb, yb)
@@ -120,6 +123,7 @@ class TrustGuardNIDS:
                      + ("The deterministic verdict stays authoritative." if o["mode"] == "advisory" else "Disagreements were downgraded to inconclusive."),
                      "info")
 
+        t_stage["ti"] = time.time() - tt
         # 3 -- decision fusion
         if cfg.use_disambiguation:
             quarantine = ((s >= rep.threshold) & ~supported) | (contra & (s >= cfg.tau_low)) if cfg.use_ti else (s >= rep.threshold)
@@ -148,6 +152,7 @@ class TrustGuardNIDS:
         self.log("Threat-Intel Validator", "Checked labels against threat intelligence",
                  f"{int(supported.sum())} supported, {int(contra.sum())} contradicted, {int((tv == INCONCLUSIVE).sum())} inconclusive; rescued {int(rescued.sum())} unusual-but-genuine flows.")
 
+        tt = time.time()
         # 4 -- Safe Updater
         held = cfg.use_gate and quarantine.mean() > U.cfg.hold_fraction
         if held:
@@ -157,6 +162,7 @@ class TrustGuardNIDS:
             U.round += 1
         else:
             upd = U.attempt_update(Xb, yb, accepted, self.judge.known_triggers, gate=cfg.use_gate)
+        t_stage["update"] = time.time() - tt
         lvl = "ok" if upd["status"] == "committed" else "warn"
         self.log("Safe Updater", f"Update {upd['status']}", upd["reason"], lvl)
 
@@ -166,7 +172,7 @@ class TrustGuardNIDS:
             "shift_strength": rep.shift_strength, "poison_score": rep.poison_score,
             "n_quarantined": int(quarantine.sum()), "n_accepted": int(accepted.sum()), "n_rescued": int(rescued.sum()),
             "ti": {"supported": int(supported.sum()), "contradicted": int(contra.sum()), "inconclusive": int((tv == INCONCLUSIVE).sum())},
-            "update": upd, "notes": rep.notes, "judge": rep.summary(), "seconds": round(time.time() - t0, 2),
+            "update": upd, "notes": rep.notes, "judge": rep.summary(), "seconds": round(time.time() - t0, 2), "stage_seconds": {k: round(v, 3) for k, v in t_stage.items()},
             "quarantine_mask": quarantine, "model_version": U.versions[U.current].id,
         }
         if truth_poison is not None:

@@ -1,69 +1,80 @@
 #!/usr/bin/env python3
-"""Run the full TrustGuard-NIDS evaluation and write results/experiments.json (+ RESULTS.md).
+"""Run the TrustGuard-NIDS evaluation and write results/experiments.json (+ RESULTS.md).
 
-Usage:
-    python scripts/run_experiments.py                 # full suite (about 45-60 min on 2 cores)
-    python scripts/run_experiments.py --quick         # 1 seed, fewer scenarios (about 8 min)
-    python scripts/run_experiments.py --dataset cic-ids2017   # use real CSVs in data/real/cic-ids2017
+Protocol: thresholds, calibration and hyper-parameters are fixed on DEV seeds (0-4). Headline tables use disjoint TEST seeds (100-119).
+
+    python scripts/run_experiments.py --quick --jobs 4          # < 10 min smoke profile (2 test seeds, 6 rounds, 4 scenarios)
+    python scripts/run_experiments.py --jobs 4                  # full protocol: 10 test seeds, 12 rounds, all scenarios, ablations, sweeps
+    python scripts/run_experiments.py --jobs 4 --resume         # reuse finished (scenario, system, seed) runs from results/cache/
+    python scripts/run_experiments.py --protocol dev            # development seeds (use these when tuning, never the test seeds)
+    python scripts/run_experiments.py --dataset cic-ids2017     # processed/raw real data (see README: you must supply the files)
 """
-import argparse, json, sys, time, warnings
+import argparse
+import sys
+import time
+import warnings
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 warnings.filterwarnings("ignore")
 
-from trustguard.config import RESULTS_DIR
-from trustguard.evaluation.experiments import (ABLATIONS, SCENARIOS, SYSTEMS, SYSTEM_LABEL, run_scenario, save_results)
-from trustguard.evaluation.report import write_markdown
+from trustguard.config import RESULTS_DIR  # noqa: E402
+from trustguard.evaluation.experiments import (ABLATIONS, DEV_SEEDS, SCENARIOS, SYSTEM_LABEL, SYSTEMS, TEST_SEEDS, make_stream, run_scenario,  # noqa: E402
+                                              save_results)
+from trustguard.evaluation.report import write_markdown  # noqa: E402
+
+SWEEP_RATES = [0.01, 0.02, 0.05, 0.10, 0.20, 0.30]
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
-    ap.add_argument("--seeds", type=int, default=3)
-    ap.add_argument("--rounds", type=int, default=6)
+    ap.add_argument("--protocol", choices=["test", "dev"], default="test")
+    ap.add_argument("--seeds", type=int, default=10)
+    ap.add_argument("--rounds", type=int, default=12)
+    ap.add_argument("--jobs", type=int, default=1, help="parallel worker processes")
+    ap.add_argument("--resume", action="store_true", help="reuse cached (scenario, system, seed) results")
     ap.add_argument("--dataset", default="synthetic", help="synthetic | cic-ids2017 | unsw-nb15 | metasploit (lab captures or mock fixtures)")
     ap.add_argument("--out", default="experiments.json")
     ap.add_argument("--no-sweeps", action="store_true")
+    ap.add_argument("--no-ablations", action="store_true")
     a = ap.parse_args()
 
-    stream = None
-    if a.dataset == "metasploit":          # lab captures you imported, else the labelled MOCK fixtures
-        from trustguard.redteam.dataset import load_lab_stream
-        stream = load_lab_stream()
-        print("lab stream:", stream.name, "(MOCK fixtures, not real captures)" if stream.mock else "(imported lab captures)")
-    elif a.dataset != "synthetic":
-        from trustguard.data.loaders import load_dataset
-        stream = load_dataset(a.dataset)
-    seeds = list(range(1 if a.quick else a.seeds))
-    abl_seeds = seeds[:2]
-    main_scn = ["clean_drift", "label_flip", "backdoor", "drift_flip", "drift_backdoor", "drift_both_kb"] if a.quick else list(SCENARIOS)
+    pool = TEST_SEEDS if a.protocol == "test" else DEV_SEEDS
+    n_seeds, rounds = (2, 6) if a.quick else (min(a.seeds, len(pool)), a.rounds)
+    seeds = pool[:n_seeds]
+    stream = make_stream(a.dataset)
+    prov = getattr(stream, "provenance", {"dataset": a.dataset})
+    if getattr(stream, "mock", False):
+        print("lab stream: MOCK fixtures, not real captures")
+    main_scn = ["clean_drift", "label_flip", "backdoor", "drift_both_kb"] if a.quick else list(SCENARIOS)
     abl_scn = ["drift_flip", "drift_backdoor", "drift_both_kb"]
-    out = {"dataset": a.dataset, "seeds": seeds, "rounds": a.rounds, "scenarios": {}, "ablations": {}, "sweeps": {},
-           "labels": SYSTEM_LABEL, "scenario_titles": {k: v["title"] for k, v in SCENARIOS.items()}}
+    abl_seeds = seeds[: min(5, len(seeds))]
+    out = {"dataset": a.dataset, "provenance": prov, "seeds": seeds, "rounds": rounds,
+           "protocol": {"name": a.protocol, "dev_seeds": DEV_SEEDS, "test_seeds": TEST_SEEDS, "seeds_used": seeds, "quick": a.quick,
+                        "note": "Thresholds, calibration, hyper-parameters and prompts are fixed on the dev seeds; the headline tables use the disjoint test seeds."},
+           "scenarios": {}, "ablations": {}, "sweeps": {}, "labels": SYSTEM_LABEL,
+           "scenario_titles": {k: v["title"] for k, v in SCENARIOS.items()}}
+    kw = dict(dataset=a.dataset, jobs=a.jobs, cache=a.resume, verbose=False)
     t0 = time.time()
     for sc in main_scn:
         print(f"[{time.time() - t0:6.0f}s] scenario {sc} ({len(SYSTEMS)} systems x {len(seeds)} seeds)", flush=True)
-        out["scenarios"][sc] = run_scenario(sc, SYSTEMS, seeds, a.rounds, stream=stream)
+        out["scenarios"][sc] = run_scenario(sc, SYSTEMS, seeds, rounds, **kw)
         save_results(out, a.out)
-    if not a.quick:
+    if not a.quick and not a.no_ablations:
         for sc in abl_scn:
             print(f"[{time.time() - t0:6.0f}s] ablation {sc}", flush=True)
-            out["ablations"][sc] = run_scenario(sc, ["trustguard"] + ABLATIONS, abl_seeds, a.rounds, stream=stream)
+            out["ablations"][sc] = run_scenario(sc, ["trustguard"] + ABLATIONS, abl_seeds, rounds, **kw)
             save_results(out, a.out)
     if not a.no_sweeps:
         sw_sys = ["always-update", "drift-adaptive", "poison-defended", "trustguard"]
-        flips = [0.10, 0.20, 0.30, 0.40] if not a.quick else [0.10, 0.30]
-        bds = [0.02, 0.04, 0.06, 0.10] if not a.quick else [0.02, 0.06]
-        out["sweeps"]["flip"] = {}; out["sweeps"]["backdoor"] = {}
-        for r in flips:
-            print(f"[{time.time() - t0:6.0f}s] sweep flip {r}", flush=True)
-            out["sweeps"]["flip"][str(r)] = run_scenario("drift_flip", sw_sys, abl_seeds, a.rounds, poison_rate=r, stream=stream)["summary"]
-            save_results(out, a.out)
-        for r in bds:
-            print(f"[{time.time() - t0:6.0f}s] sweep backdoor {r}", flush=True)
-            out["sweeps"]["backdoor"][str(r)] = run_scenario("drift_backdoor", sw_sys, abl_seeds, a.rounds, poison_rate=r, stream=stream)["summary"]
-            save_results(out, a.out)
+        rates = SWEEP_RATES if not a.quick else [0.05, 0.20]
+        for kind, scn in (("flip", "drift_flip"), ("backdoor", "drift_backdoor")):
+            out["sweeps"][kind] = {}
+            for r in rates:
+                print(f"[{time.time() - t0:6.0f}s] sweep {kind} {r:.0%}", flush=True)
+                out["sweeps"][kind][str(r)] = run_scenario(scn, sw_sys, abl_seeds, rounds, poison_rate=r, **kw)["summary"]
+                save_results(out, a.out)
     out["elapsed_seconds"] = round(time.time() - t0)
     p = save_results(out, a.out)
     write_markdown(out, RESULTS_DIR / "RESULTS.md")
