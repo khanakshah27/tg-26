@@ -1,0 +1,19 @@
+{
+ "adwin": {
+  "delta": 0.0005
+ },
+ "cleanlab": {
+  "folds": 5
+ },
+ "roni": {
+  "tol": 0.02,
+  "chunk": 150
+ },
+ "spectral": {
+  "q": 0.99
+ },
+ "combined": {
+  "tol": 0.01,
+  "delta": 0.002
+ }
+}

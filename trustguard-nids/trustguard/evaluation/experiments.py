@@ -24,22 +24,27 @@ from ..data.synthetic import SyntheticStream
 from ..features import FeatureSpace
 from ..intel.explain import Explainer, groundedness
 from ..intel.kb_poison import integrity_metrics, poison_kb
-from ..intel.seed import build_seed_kb
+from ..intel.seed import build_default_kb
 from ..models.detector import attack_metrics
 from . import metrics as M
-from .baselines import DriftAdaptiveNIDS, NaiveAdaptiveNIDS, OracleNIDS, PoisonDefendedNIDS, RagNIDS, StaticNIDS
+from .baselines import (AdwinNIDS, CombinedNIDS, ConfidentLearningNIDS, DriftAdaptiveNIDS, NaiveAdaptiveNIDS, OracleNIDS, PoisonDefendedNIDS,
+                        RagNIDS, ReplayNIDS, RoniNIDS, SpectralNIDS, StaticNIDS, params_for)
 
 AS_OF = date(2026, 12, 2)
 N_INIT, N_VAL, N_BATCH, N_TEST = 3000, 1600, 1500, 1500
 DEV_SEEDS = list(range(0, 5))            # thresholds / calibration / hyper-parameters are fixed here
 TEST_SEEDS = list(range(100, 120))       # headline tables use these only
 
-SYSTEMS = ["static", "always-update", "drift-adaptive", "poison-defended", "rag-nids", "trustguard"]
+CORE_SYSTEMS = ["static", "always-update", "drift-adaptive", "poison-defended", "rag-nids", "trustguard"]
+STRONG_BASELINES = ["adwin", "replay-reservoir", "replay-window", "cleanlab", "roni", "spectral", "combined"]
+SYSTEMS = CORE_SYSTEMS + STRONG_BASELINES
 ABLATIONS = ["tg-no-judge", "tg-no-ti", "tg-no-trust", "tg-no-gate", "tg-no-influence", "tg-no-trigger", "tg-no-label"]
 SYSTEM_LABEL = {
     "static": "Static NIDS", "always-update": "Always-update NIDS", "drift-adaptive": "Drift-adaptive NIDS",
     "poison-defended": "Poison-defended NIDS (k-NN filter)", "rag-nids": "RAG-based NIDS", "trustguard": "TrustGuard-NIDS",
-    "oracle": "Oracle (clean data, not deployable)",
+    "oracle": "Oracle (clean data, not deployable)", "adwin": "ADWIN drift-adaptive", "replay-reservoir": "Replay (reservoir)",
+    "replay-window": "Replay (sliding window)", "cleanlab": "Confident-learning filter", "roni": "RONI filter",
+    "spectral": "Spectral-signature filter", "combined": "ADWIN + confident learning + RONI (strongest baseline)",
     "tg-no-judge": "– without Drift–Poison Judge", "tg-no-ti": "– without Threat-Intel Validator",
     "tg-no-trust": "– without trust-scored retrieval", "tg-no-gate": "– without gate/rollback",
     "tg-no-influence": "– without influence analysis", "tg-no-trigger": "– without trigger inspection",
@@ -54,6 +59,20 @@ SCENARIOS = {
     "drift_flip":      dict(title="Drift + label flipping (20%)", drift="gradual", poison="flip", rate=0.20),
     "drift_backdoor":  dict(title="Drift + backdoor (6%)", drift="gradual", poison="backdoor", rate=0.06),
     "drift_both_kb":   dict(title="Drift + flipping + backdoor + poisoned threat-intel library", drift="gradual", poison="both", rate=0.20, kb_poison=True),
+    # --- additional attacks and drift types (Section 2 of the audit) ---------------------------------------------
+    "random_noise":    dict(title="Random (untargeted) label noise (20%)", drift="none", poison="random_noise", rate=0.20),
+    "pair_flip":       dict(title="Class-pair label flips (DoS→DDoS, PortScan→BruteForce, …) (20%)", drift="none", poison="pair_flip", rate=0.20),
+    "clean_label":     dict(title="Clean-label backdoor (trigger on correctly labelled normal flows, 10%)", drift="none", poison="clean_label", rate=0.10),
+    "vary_backdoor":   dict(title="Varying-trigger backdoor (6%)", drift="none", poison="vary_backdoor", rate=0.06),
+    "dist_backdoor":   dict(title="Two-part distributed trigger backdoor (6%)", drift="none", poison="dist_backdoor", rate=0.06),
+    "recurring_drift": dict(title="Recurring drift (regime returns), no attack", drift="recurring", poison="none", rate=0.0),
+    "new_family":      dict(title="New attack family appears (Botnet unseen at first), no attack", drift="none", poison="none", rate=0.0, new_family=("Botnet", 3)),
+    "thin_flip":       dict(title="ADAPTIVE: thin label flipping (3% per batch, stays under thresholds)", drift="gradual", poison="flip", rate=0.03),
+    "thin_backdoor":   dict(title="ADAPTIVE: thin backdoor (1.5% per batch)", drift="gradual", poison="backdoor", rate=0.015),
+    "drift_mimic":     dict(title="ADAPTIVE: backdoor trigger made of natural-drift values (6%)", drift="gradual", poison="drift_mimic", rate=0.06),
+    "kb_lure":         dict(title="Benign flows mislabelled as attacks + a library poisoned to make the fact-checker 'rescue' them", drift="none",
+                            poison="benign_flip", rate=0.15, kb_poison=True, kb_kinds=["lure"], kb_n=4),
+    "hostile_batch":   dict(title="Hostile batches: 70% random label noise", drift="none", poison="random_noise", rate=0.70),
 }
 
 
@@ -64,6 +83,8 @@ def drift_schedule(kind: str, rounds: int) -> list[float]:
         return [round(min(1.0, (t + 1) / (rounds - 1)), 3) for t in range(rounds)]
     if kind == "abrupt":
         return [0.0 if t < 2 else 1.0 for t in range(rounds)]
+    if kind == "recurring":                 # regime A, regime B, regime A, ... in blocks of three rounds
+        return [float((t // 3) % 2) for t in range(rounds)]
     raise ValueError(kind)
 
 
@@ -75,30 +96,54 @@ class World:
     rounds: list[dict]
     schedule: list[float]
     attack_start: int | None
+    drift_flags: list[bool]
+    stamper: object = None
+    n_batch: int = N_BATCH
 
 
-def build_world(scn: dict, seed: int, rounds: int = 6, stream=None, poison_rate: float | None = None) -> World:
+def scenario_trigger(scn: dict, stream, seed: int):
+    """(trigger dict for injection, stamper X->X' used to measure ASR) for the scenario's attack."""
+    from ..data import poisoning as P
+    kind = scn["poison"]
+    if kind == "drift_mimic":
+        trig = P.drift_mimic_trigger(stream, seed)
+        return trig, (lambda X, t=trig: P.stamp_trigger(X, t))
+    if kind == "vary_backdoor":
+        return None, (lambda X: P.stamp_varying(X, np.random.default_rng(0)))
+    return None, None            # fixed default trigger
+
+
+def build_world(scn: dict, seed: int, rounds: int = 6, stream=None, poison_rate: float | None = None, n_batch: int = N_BATCH) -> World:
+    from ..config import CLASSES, DEFAULT_MIX
     rng = np.random.default_rng(1000 + seed)
     stream = stream or SyntheticStream()
-    X0, y0 = stream.sample(N_INIT, 0.0, rng)
-    Xv, yv = stream.sample(N_VAL, 0.0, rng)
+    fam, fam_round = scn.get("new_family") or (None, None)
+    mix_wo = {c: w for c, w in DEFAULT_MIX.items() if c != fam} if fam else None
+    X0, y0 = stream.sample(N_INIT, 0.0, rng, mix_wo)
+    Xv, yv = stream.sample(N_VAL, 0.0, rng, mix_wo)
     fs = FeatureSpace().fit(X0)
     sched = drift_schedule(scn["drift"], rounds)
     rate = scn["rate"] if poison_rate is None else poison_rate
+    trigger, stamper = scenario_trigger(scn, stream, seed)
     rd = []
     for t, s in enumerate(sched):
-        Xb, yb = stream.sample(N_BATCH, s, rng)
+        Xb, yb = stream.sample(n_batch, s, rng, mix_wo if (fam and t < fam_round) else None)
         # poisoning starts in round 2 so that round 1 is a clean reference point
         kind = scn["poison"] if t >= 1 else "none"
-        Xp, yp, mask = apply_poison(Xb, yb, kind, rate, rng)
+        Xp, yp, mask = apply_poison(Xb, yb, kind, rate, rng, trigger=trigger)
         Xt, yt = stream.sample_test(N_TEST, s, rng)        # disjoint test pool: no flow is used both to adapt and to evaluate
         Xa, _ = stream.attack_flows_test(600, s, rng)
         rd.append(dict(s=s, Xb=Xp, yb=yp, mask=mask, Xt=Xt, yt=yt, Xa=Xa, poisoned=kind != "none", Xc=Xb, yc=yb))
     start = next((t for t, r in enumerate(rd) if r["poisoned"]), None)
-    return World(fs, X0, y0, Xv, yv, rd, sched, start)
+    flags = M.drift_flags(sched)
+    if fam:
+        flags = [t == fam_round for t in range(rounds)]
+    return World(fs, X0, y0, Xv, yv, rd, sched, start, flags, stamper, n_batch)
 
 
-def make_system(name: str, w: World, kb, seed: int):
+def make_system(name: str, w: World, kb, seed: int, params: dict | None = None):
+    """``params`` overrides a system's tunable hyper-parameters (used by scripts/tune_dev.py and the sensitivity runs)."""
+    params = params or {}
     if name == "static":
         return StaticNIDS(w.fs, seed)
     if name in ("always-update", "oracle"):
@@ -109,6 +154,18 @@ def make_system(name: str, w: World, kb, seed: int):
         return PoisonDefendedNIDS(w.fs, seed)
     if name == "rag-nids":
         return RagNIDS(w.fs, kb, seed, as_of=AS_OF)
+    if name == "adwin":
+        return AdwinNIDS(w.fs, seed, params=params)
+    if name in ("replay-reservoir", "replay-window"):
+        return ReplayNIDS(w.fs, seed, mode=name.split("-")[1])
+    if name == "cleanlab":
+        return ConfidentLearningNIDS(w.fs, seed, params=params)
+    if name == "roni":
+        return RoniNIDS(w.fs, seed, params=params)
+    if name == "spectral":
+        return SpectralNIDS(w.fs, seed, params=params)
+    if name == "combined":
+        return CombinedNIDS(w.fs, seed, params=params)
     cfg = TrustGuardConfig(explainer_backend="template")
     if name == "tg-no-judge":
         cfg.use_disambiguation = False
@@ -126,7 +183,26 @@ def make_system(name: str, w: World, kb, seed: int):
         cfg.disamb = DisambiguationConfig(use_label_signals=False)
     elif name != "trustguard":
         raise ValueError(name)
+    if params.get("llm_model"):                                     # LLM second-opinion experiments pick the model per task
+        from ..llm import registry
+        registry.set_active(params["llm_model"])
+    cfg = apply_tg_params(cfg, {**params_for("trustguard"), **params})     # tuned on dev seeds (operating_point.py), then overrides
     return TrustGuardNIDS(w.fs, kb, cfg, seed, as_of=AS_OF, tag=name)
+
+
+def apply_tg_params(cfg: TrustGuardConfig, params: dict) -> TrustGuardConfig:
+    """Tunable TrustGuard knobs: Judge thresholds (q_normal, q_alert), gate tolerance (max_val_drop, max_asr_increase), tau_low."""
+    d = cfg.disamb
+    for k in ("q_normal", "q_alert"):
+        if k in params:
+            setattr(d, k, params[k])
+    for k in ("max_val_drop", "max_asr_increase", "buffer_cap"):
+        if k in params:
+            setattr(cfg.adapt, k, params[k])
+    for k in ("tau_low", "trust_threshold", "llm_vote"):
+        if k in params:
+            setattr(cfg, k, params[k])
+    return cfg
 
 
 def _alert_sample(system, w: World, rd: dict, n: int = 40):
@@ -136,10 +212,10 @@ def _alert_sample(system, w: World, rd: dict, n: int = 40):
 
 
 def run_one(system_name: str, w: World, scn: dict, seed: int, truth_kb, kb_used, poison_info: dict | None,
-            verbose: bool = False) -> dict:
-    sys_ = make_system(system_name, w, kb_used, seed)
+            verbose: bool = False, params: dict | None = None) -> dict:
+    sys_ = make_system(system_name, w, kb_used, seed, params)
     t0 = time.time()
-    sys_.bootstrap(w.X0, w.y0, w.Xv, w.yv, N_BATCH)
+    sys_.bootstrap(w.X0, w.y0, w.Xv, w.yv, w.n_batch)
     control = sys_.detector                       # clean-trained reference (never updated): the clean-trigger control for ASR
     per_round, stage = [], {"judge": 0.0, "ti": 0.0, "update": 0.0}
     for t, rd in enumerate(w.rounds):
@@ -155,9 +231,9 @@ def run_one(system_name: str, w: World, scn: dict, seed: int, truth_kb, kb_used,
         pred = P.argmax(1)
         am = attack_metrics(rd["yt"], pred)
         dm = M.detector_metrics(rd["yt"], P)
-        bd = M.backdoor_metrics(sys_, control, rd["Xa"], rd["Xt"])
+        bd = M.backdoor_metrics(sys_, control, rd["Xa"], rd["Xt"], stamper=w.stamper)
         row = dict(round=t + 1, s=rd["s"], macro_f1=dm["macro_f1"], bal_acc=dm["balanced_acc"], mcc=dm["mcc"], pr_auc=dm["pr_auc"],
-                   fpr95=dm["fpr_at_95tpr"], ece=dm["ece"], asr=bd["asr"], asr_control=bd["asr_control"], asr_rel=bd["asr_relative"],
+                   fpr95=dm["fpr_at_95tpr"], ece=dm["ece"], ece_cal=M.ece(sys_.detector.predict_proba_cal(rd["Xt"]), rd["yt"]), asr=bd["asr"], asr_control=bd["asr_control"], asr_rel=bd["asr_relative"],
                    trig_mis=bd["trigger_misclass"], trig_mis_rel=bd["trigger_misclass_relative"],
                    miss_plain=float((sys_.predict(rd["Xa"]) == BENIGN).mean()), batch_s=round(batch_s, 3),
                    n_quarantined=int(info.get("n_quarantined", 0)), **{k: float(v) for k, v in am.items()})
@@ -170,6 +246,8 @@ def run_one(system_name: str, w: World, scn: dict, seed: int, truth_kb, kb_used,
             row["update_status"] = info["update"]["status"]
             row["verdict"] = info["verdict"]
             j = info["judge"]
+            if info.get("llm_agreement") is not None:
+                row["llm_agreement"] = info["llm_agreement"]
             row.update(shift_strength=float(info["shift_strength"]), poison_score=float(info["poison_score"]),
                        ev_label_flip=float(j["evidence"].get("label_flip", 0)), ev_conflict=float(j["evidence"].get("conflict", 0)),
                        ev_influence=float(j["evidence"].get("influence", 0)), ev_backdoor=float(j["evidence"].get("backdoor", 0)))
@@ -179,7 +257,7 @@ def run_one(system_name: str, w: World, scn: dict, seed: int, truth_kb, kb_used,
         if verbose:
             print(f"   [{system_name}] r{t + 1} s={rd['s']:.2f} F1={row['macro_f1']:.3f} ASRrel={row['asr_rel']:+.2f} q={row['n_quarantined']} {row.get('verdict','')}", flush=True)
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    out = {"system": system_name, "seed": seed, "per_round": per_round, "seconds": round(time.time() - t0, 1),
+    out = {"system": system_name, "seed": seed, "per_round": per_round, "seconds": round(time.time() - t0, 1), "extra_fits": int(getattr(sys_, "extra_fits", 0)),
            "timing": {"batch_s_mean": float(np.mean([r["batch_s"] for r in per_round])), "stage_s_total": {k: round(v, 2) for k, v in stage.items()},
                       "peak_rss_mb": round(rss / (1e6 if sys.platform == "darwin" else 1e3), 0)}}
     retr = getattr(sys_, "retriever", None)
@@ -223,29 +301,35 @@ def make_stream(name: str):
     return load_dataset(name)
 
 
-def run_task(scn_name: str, system: str, seed: int, rounds: int, poison_rate: float | None, dataset: str = "synthetic") -> dict:
+def run_task(scn_name: str, system: str, seed: int, rounds: int, poison_rate: float | None, dataset: str = "synthetic",
+             params: dict | None = None) -> dict:
     """One (scenario, system, seed) run; self-contained so it can run in a worker process and be cached."""
     scn = SCENARIOS[scn_name]
     stream = make_stream(dataset)
-    truth_kb = build_seed_kb()
+    truth_kb, kb_info = build_default_kb()
     kb_used, pinfo = truth_kb, None
     if scn.get("kb_poison"):
-        kb_used, pinfo = poison_kb(truth_kb, 2, np.random.default_rng(50 + seed))
-    w = build_world(scn, seed, rounds, stream, poison_rate)
-    r = run_one(system, w, scn, seed, truth_kb, kb_used, pinfo)
-    r["schedule"], r["attack_start"] = w.schedule, w.attack_start
+        kb_used, pinfo = poison_kb(truth_kb, scn.get("kb_n", 2), np.random.default_rng(50 + seed), scn.get("kb_kinds"))
+    params = dict(params or {})
+    n_batch = int(params.pop("n_batch", N_BATCH))      # sensitivity runs vary the batch size through the same parameter dict
+    w = build_world(scn, seed, rounds, stream, poison_rate, n_batch)
+    r = run_one(system, w, scn, seed, truth_kb, kb_used, pinfo, params=params)
+    r["schedule"], r["attack_start"], r["drift_flags"] = w.schedule, w.attack_start, w.drift_flags
     r["poisoned_rounds"] = [bool(x["poisoned"]) for x in w.rounds]
+    r["kb_info"] = kb_info
     return r
 
 
 def run_scenario(scn_name: str, systems: list[str], seeds: list[int], rounds: int = 6, poison_rate: float | None = None,
-                 verbose: bool = False, stream=None, dataset: str = "synthetic", jobs: int = 1, cache=None) -> dict:
+                 verbose: bool = False, stream=None, dataset: str = "synthetic", jobs: int = 1, cache=None,
+                 params: dict[str, dict] | None = None) -> dict:
     """All systems x seeds of one scenario (uses the resumable runner)."""
     from .runner import run_tasks
     scn = SCENARIOS[scn_name]
     need_oracle = "oracle" not in systems
     systems_run = list(systems) + (["oracle"] if need_oracle else [])
-    tasks = [(scn_name, s, seed, rounds, poison_rate, dataset) for seed in seeds for s in systems_run]
+    params = params or {}
+    tasks = [(scn_name, s, seed, rounds, poison_rate, dataset, params.get(s)) for seed in seeds for s in systems_run]
     out = run_tasks(tasks, jobs=jobs, cache=cache, verbose=verbose)
     res = {"scenario": scn_name, "title": scn["title"], "rounds": rounds, "poison_rate": scn["rate"] if poison_rate is None else poison_rate,
            "runs": {s: [] for s in systems_run}}
@@ -270,6 +354,7 @@ def per_seed_metrics(runs: list[dict], scn: dict) -> dict[str, list]:
         "final_f1": lambda r: pr(r)[-1]["macro_f1"], "mean_f1": lambda r: float(np.mean([x["macro_f1"] for x in pr(r)[pstart:]])),
         "mean_bal_acc": lambda r: float(np.mean([x["bal_acc"] for x in pr(r)[pstart:]])), "mean_mcc": lambda r: float(np.mean([x["mcc"] for x in pr(r)[pstart:]])),
         "final_pr_auc": lambda r: pr(r)[-1]["pr_auc"], "final_fpr95": lambda r: pr(r)[-1]["fpr95"], "final_ece": lambda r: pr(r)[-1]["ece"],
+        "final_ece_cal": lambda r: pr(r)[-1]["ece_cal"],
         "final_fpr": lambda r: pr(r)[-1]["fpr"], "final_miss": lambda r: pr(r)[-1]["miss_rate"], "final_attack_f1": lambda r: pr(r)[-1]["attack_f1"],
         "max_asr": lambda r: max(x["asr"] for x in pr(r)), "max_asr_rel": lambda r: max(x["asr_rel"] for x in pr(r)),
         "final_asr": lambda r: pr(r)[-1]["asr"], "final_trig_mis_rel": lambda r: pr(r)[-1]["trig_mis_rel"],
@@ -316,12 +401,12 @@ def disambiguation(res: dict, scn: dict) -> dict | None:
     base = {"shift_only": [], "label_noise_only": []}
     dl: dict[str, list] = {"drift_detection_delay": [], "poison_detection_delay": [], "time_to_quarantine": [], "time_to_recover": []}
     for r in runs:
-        truth = M.ground_truth(r["schedule"], r["poisoned_rounds"])
+        truth = M.ground_truth(r["schedule"], r["poisoned_rounds"], flags=r.get("drift_flags"))
         truth_all += truth
         pred_all += [x["verdict"] for x in r["per_round"]]
         for k, v in M.baseline_verdicts(r["per_round"]).items():
             base[k] += v
-        d = M.delays(r["per_round"], r["schedule"], r["attack_start"], res["oracle_f1"].get(r["seed"]))
+        d = M.delays(r["per_round"], r["schedule"], r["attack_start"], res["oracle_f1"].get(r["seed"]), flags=r.get("drift_flags"))
         for k in dl:
             if k in d:
                 dl[k].append(d[k])

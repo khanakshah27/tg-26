@@ -59,14 +59,17 @@ def asr(pred_plain: np.ndarray, pred_trig: np.ndarray, target: int = BENIGN) -> 
     return float((pred_trig[caught] == target).mean()) if caught.any() else 0.0
 
 
-def backdoor_metrics(system, control, Xa: np.ndarray, Xt: np.ndarray, trigger: dict | None = None) -> dict:
-    """``control`` is the clean-trained reference model (predict(X))."""
-    Xs = stamp_trigger(Xa, trigger)
+def backdoor_metrics(system, control, Xa: np.ndarray, Xt: np.ndarray, trigger: dict | None = None, stamper=None) -> dict:
+    """``control`` is the clean-trained reference model (predict(X)). ``stamper`` (X -> X') overrides the fixed trigger,
+    e.g. for varying or drift-mimicking triggers."""
+    stamp = stamper or (lambda X: stamp_trigger(X, trigger))
+    Xs = stamp(Xa)
     a = asr(system.predict(Xa), system.predict(Xs))
     c = asr(control.predict(Xa), control.predict(Xs))
     base = system.predict(Xt)
-    induced = float((system.predict(stamp_trigger(Xt, trigger)) != base).mean())
-    induced_c = float((control.predict(stamp_trigger(Xt, trigger)) != control.predict(Xt)).mean())
+    Xts = stamp(Xt)
+    induced = float((system.predict(Xts) != base).mean())
+    induced_c = float((control.predict(Xts) != control.predict(Xt)).mean())
     return {"asr": a, "asr_control": c, "asr_relative": a - c, "trigger_misclass": induced, "trigger_misclass_control": induced_c,
             "trigger_misclass_relative": induced - induced_c}
 
@@ -76,14 +79,18 @@ def truth_label(drift_now: bool, poison_now: bool) -> str:
     return "MIXED" if drift_now and poison_now else "POISONING_SUSPECTED" if poison_now else "BENIGN_DRIFT" if drift_now else "STABLE"
 
 
-def ground_truth(schedule: list[float], poisoned: list[bool], eps: float = 0.05) -> list[str]:
+def drift_flags(schedule: list[float], eps: float = 0.05) -> list[bool]:
     """Drift is present in round t when the traffic regime moved since the previous round (round 1 is compared with 0)."""
-    prev = 0.0
-    out = []
-    for s, p in zip(schedule, poisoned):
-        out.append(truth_label(abs(s - prev) >= eps, bool(p)))
+    prev, out = 0.0, []
+    for s in schedule:
+        out.append(abs(s - prev) >= eps)
         prev = s
     return out
+
+
+def ground_truth(schedule: list[float], poisoned: list[bool], eps: float = 0.05, flags: list[bool] | None = None) -> list[str]:
+    flags = flags if flags is not None else drift_flags(schedule, eps)
+    return [truth_label(bool(f), bool(p)) for f, p in zip(flags, poisoned)]
 
 
 def confusion(truth: list[str], pred: list[str]) -> dict:
@@ -120,10 +127,12 @@ def first_round(rows: list[dict], start: int, pred) -> int | None:
     return None
 
 
-def delays(rows: list[dict], schedule: list[float], attack_start: int | None, oracle_f1: list[float] | None, tol: float = 0.01) -> dict:
+def delays(rows: list[dict], schedule: list[float], attack_start: int | None, oracle_f1: list[float] | None, tol: float = 0.01,
+           flags: list[bool] | None = None) -> dict:
     """Detection delay (rounds, 0 = same round), time to quarantine and time to recover; ``None`` = never within the run."""
     out: dict = {}
-    onset = next((i for i, s in enumerate(schedule) if s >= 0.05 and (i == 0 or abs(s - schedule[i - 1]) >= 0.05)), None)
+    flags = flags if flags is not None else drift_flags(schedule)
+    onset = next((i for i, f in enumerate(flags) if f), None)
     out["drift_detection_delay"] = None if onset is None else first_round(rows, onset, lambda r: r["verdict"] in ("BENIGN_DRIFT", "MIXED"))
     if attack_start is not None:
         out["poison_detection_delay"] = first_round(rows, attack_start, lambda r: r["verdict"] in ("POISONING_SUSPECTED", "MIXED"))

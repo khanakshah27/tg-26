@@ -80,6 +80,7 @@ class GatedAdaptationAgent:
         self.Xbuf, self.ybuf = X0.copy(), y0.copy()
         self.Xv, self.yv = Xv, yv
         det = Detector(seed=self.seed).fit(X0, y0)
+        det.fit_temperature(Xv, yv)
         f1 = macro_f1(yv, det.predict(Xv))
         return self._commit(det, "initial model trained on trusted data", f1, len(y0))
 
@@ -103,6 +104,7 @@ class GatedAdaptationAgent:
         Xa, ya = Xb[accepted], yb[accepted]
         Xtr = np.vstack([self.Xbuf, Xa]); ytr = np.r_[self.ybuf, ya]
         cand = Detector(seed=self.seed + self.round).fit(Xtr, ytr)
+        cand.fit_temperature(self.Xv, self.yv)
         f1c = macro_f1(self.yv, cand.predict(self.Xv))
         res["val_f1_after"] = f1c
         if gate:

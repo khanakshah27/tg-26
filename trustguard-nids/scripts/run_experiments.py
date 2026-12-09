@@ -19,8 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 warnings.filterwarnings("ignore")
 
 from trustguard.config import RESULTS_DIR  # noqa: E402
-from trustguard.evaluation.experiments import (ABLATIONS, DEV_SEEDS, SCENARIOS, SYSTEM_LABEL, SYSTEMS, TEST_SEEDS, make_stream, run_scenario,  # noqa: E402
-                                              save_results)
+from trustguard.evaluation.experiments import (ABLATIONS, CORE_SYSTEMS, DEV_SEEDS, SCENARIOS, SYSTEM_LABEL, SYSTEMS, TEST_SEEDS, make_stream,  # noqa: E402
+                                              run_scenario, save_results)
 from trustguard.evaluation.report import write_markdown  # noqa: E402
 
 SWEEP_RATES = [0.01, 0.02, 0.05, 0.10, 0.20, 0.30]
@@ -48,7 +48,9 @@ def main() -> None:
     if getattr(stream, "mock", False):
         print("lab stream: MOCK fixtures, not real captures")
     main_scn = ["clean_drift", "label_flip", "backdoor", "drift_both_kb"] if a.quick else list(SCENARIOS)
-    abl_scn = ["drift_flip", "drift_backdoor", "drift_both_kb"]
+    systems = CORE_SYSTEMS + ["combined"] if a.quick else SYSTEMS
+    # scenarios where each component can matter: ordinary attacks, thin attacks that slip past the Judge, a lure that targets the fact-checker, hostile batches
+    abl_scn = ["drift_flip", "drift_backdoor", "drift_both_kb", "thin_backdoor", "kb_lure", "hostile_batch"]
     abl_seeds = seeds[: min(5, len(seeds))]
     out = {"dataset": a.dataset, "provenance": prov, "seeds": seeds, "rounds": rounds,
            "protocol": {"name": a.protocol, "dev_seeds": DEV_SEEDS, "test_seeds": TEST_SEEDS, "seeds_used": seeds, "quick": a.quick,
@@ -58,8 +60,8 @@ def main() -> None:
     kw = dict(dataset=a.dataset, jobs=a.jobs, cache=a.resume, verbose=False)
     t0 = time.time()
     for sc in main_scn:
-        print(f"[{time.time() - t0:6.0f}s] scenario {sc} ({len(SYSTEMS)} systems x {len(seeds)} seeds)", flush=True)
-        out["scenarios"][sc] = run_scenario(sc, SYSTEMS, seeds, rounds, **kw)
+        print(f"[{time.time() - t0:6.0f}s] scenario {sc} ({len(systems)} systems x {len(seeds)} seeds)", flush=True)
+        out["scenarios"][sc] = run_scenario(sc, systems, seeds, rounds, **kw)
         save_results(out, a.out)
     if not a.quick and not a.no_ablations:
         for sc in abl_scn:

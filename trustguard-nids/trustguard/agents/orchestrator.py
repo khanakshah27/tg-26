@@ -35,6 +35,7 @@ class TrustGuardConfig:
     use_trust: bool = True
     use_gate: bool = True
     tau_low: float = 0.25
+    trust_threshold: float = 0.45       # entries below this trust score are never retrieved
     explainer_backend: str = "llm"      # "llm" (validated RAG, template fallback) | "template"
     llm_vote: str = "off"               # TI second opinion: "off" | "advisory" | "ensemble"
     disamb: DisambiguationConfig = field(default_factory=DisambiguationConfig)
@@ -50,7 +51,7 @@ class TrustGuardNIDS:
         self.fs = fs
         self.seed = seed
         self.as_of = as_of
-        self.retriever = TrustScoredRetriever(kb, trust_on=self.cfg.use_trust, as_of=as_of)
+        self.retriever = TrustScoredRetriever(kb, trust_on=self.cfg.use_trust, threshold=self.cfg.trust_threshold, as_of=as_of)
         self.behaviour = BehaviourExtractor()
         self.judge = DriftPoisonDisambiguationAgent(fs, self.cfg.disamb, seed)
         llm_client = None
@@ -85,7 +86,7 @@ class TrustGuardNIDS:
         self.log("Drift–Poison Judge", "Calibrated", "Measured what 'normal variation' looks like on clean held-out data.")
 
     def set_knowledge_base(self, kb: KnowledgeBase) -> None:
-        self.retriever = TrustScoredRetriever(kb, trust_on=self.cfg.use_trust, as_of=self.as_of)
+        self.retriever = TrustScoredRetriever(kb, trust_on=self.cfg.use_trust, threshold=self.cfg.trust_threshold, as_of=self.as_of)
         self.ti.set_retriever(self.retriever)
         self.explainer.retriever = self.retriever
 
@@ -116,8 +117,10 @@ class TrustGuardNIDS:
             tv = np.full(n, INCONCLUSIVE)
         s = rep.suspicion
         supported, contra = tv == SUPPORTED, tv == CONTRADICTED
+        llm_agreement = None
         if cfg.use_ti and "llm" in ti:
             o = ti["llm"]
+            llm_agreement = float(o["agreement"])
             self.log("Threat-Intel Validator", f"LLM second opinion ({o['mode']}, {o['model']})",
                      f"agreed on {o['agreement']:.0%} of samples; {o['disagreements']} disagreement(s) logged. "
                      + ("The deterministic verdict stays authoritative." if o["mode"] == "advisory" else "Disagreements were downgraded to inconclusive."),
@@ -174,6 +177,7 @@ class TrustGuardNIDS:
             "ti": {"supported": int(supported.sum()), "contradicted": int(contra.sum()), "inconclusive": int((tv == INCONCLUSIVE).sum())},
             "update": upd, "notes": rep.notes, "judge": rep.summary(), "seconds": round(time.time() - t0, 2), "stage_seconds": {k: round(v, 3) for k, v in t_stage.items()},
             "quarantine_mask": quarantine, "model_version": U.versions[U.current].id,
+            "llm_agreement": llm_agreement,
         }
         if truth_poison is not None:
             tp = int((quarantine & truth_poison).sum()); fp = int((quarantine & ~truth_poison).sum())

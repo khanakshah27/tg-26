@@ -1,0 +1,169 @@
+{
+ "objective": "mean macro-F1 - 0.5*max(relative ASR,0) - 0.5*clean discarded",
+ "dev_seeds": [
+  0,
+  1,
+  2
+ ],
+ "scenarios": [
+  "drift_flip",
+  "drift_backdoor"
+ ],
+ "grids": {
+  "adwin": {
+   "rows": [
+    {
+     "params": {
+      "delta": 0.0005
+     },
+     "objective": 0.6017094297335446
+    },
+    {
+     "params": {
+      "delta": 0.002
+     },
+     "objective": 0.6017094297335446
+    },
+    {
+     "params": {
+      "delta": 0.01
+     },
+     "objective": 0.6017094297335446
+    }
+   ],
+   "best": {
+    "delta": 0.0005
+   }
+  },
+  "cleanlab": {
+   "rows": [
+    {
+     "params": {
+      "folds": 3
+     },
+     "objective": 0.6361752449849644
+    },
+    {
+     "params": {
+      "folds": 5
+     },
+     "objective": 0.6383330681513584
+    }
+   ],
+   "best": {
+    "folds": 5
+   }
+  },
+  "roni": {
+   "rows": [
+    {
+     "params": {
+      "tol": 0.004,
+      "chunk": 150
+     },
+     "objective": 0.5026955943374023
+    },
+    {
+     "params": {
+      "tol": 0.004,
+      "chunk": 300
+     },
+     "objective": 0.4660816944377739
+    },
+    {
+     "params": {
+      "tol": 0.01,
+      "chunk": 150
+     },
+     "objective": 0.5779645825487474
+    },
+    {
+     "params": {
+      "tol": 0.01,
+      "chunk": 300
+     },
+     "objective": 0.582818622841522
+    },
+    {
+     "params": {
+      "tol": 0.02,
+      "chunk": 150
+     },
+     "objective": 0.5940560142801083
+    },
+    {
+     "params": {
+      "tol": 0.02,
+      "chunk": 300
+     },
+     "objective": 0.5871231490790985
+    }
+   ],
+   "best": {
+    "tol": 0.02,
+    "chunk": 150
+   }
+  },
+  "spectral": {
+   "rows": [
+    {
+     "params": {
+      "q": 0.95
+     },
+     "objective": 0.5266267283605561
+    },
+    {
+     "params": {
+      "q": 0.975
+     },
+     "objective": 0.5702954644021274
+    },
+    {
+     "params": {
+      "q": 0.99
+     },
+     "objective": 0.5924268417937852
+    }
+   ],
+   "best": {
+    "q": 0.99
+   }
+  },
+  "combined": {
+   "rows": [
+    {
+     "params": {
+      "tol": 0.01,
+      "delta": 0.002
+     },
+     "objective": 0.6242981335212403
+    },
+    {
+     "params": {
+      "tol": 0.01,
+      "delta": 0.01
+     },
+     "objective": 0.6242981335212403
+    },
+    {
+     "params": {
+      "tol": 0.02,
+      "delta": 0.002
+     },
+     "objective": 0.6240261868897753
+    },
+    {
+     "params": {
+      "tol": 0.02,
+      "delta": 0.01
+     },
+     "objective": 0.6240261868897753
+    }
+   ],
+   "best": {
+    "tol": 0.01,
+    "delta": 0.002
+   }
+  }
+ }
+}

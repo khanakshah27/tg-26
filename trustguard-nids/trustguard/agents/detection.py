@@ -18,7 +18,7 @@ class DetectionAgent:
         self.explainer = explainer
 
     def detect(self, detector: Detector, X: np.ndarray) -> list[dict]:
-        P = detector.predict_proba(X)
+        P = detector.predict_proba_cal(X)       # calibrated confidences (same arg-max as the raw probabilities)
         pred = P.argmax(1)
         ind = self.behaviour.indicators(X)
         out = []
