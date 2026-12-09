@@ -35,6 +35,8 @@ class TrustGuardConfig:
     use_trust: bool = True
     use_gate: bool = True
     tau_low: float = 0.25
+    explainer_backend: str = "llm"      # "llm" (validated RAG, template fallback) | "template"
+    llm_vote: str = "off"               # TI second opinion: "off" | "advisory" | "ensemble"
     disamb: DisambiguationConfig = field(default_factory=DisambiguationConfig)
     adapt: AdaptationConfig = field(default_factory=AdaptationConfig)
 
@@ -51,13 +53,18 @@ class TrustGuardNIDS:
         self.retriever = TrustScoredRetriever(kb, trust_on=self.cfg.use_trust, as_of=as_of)
         self.behaviour = BehaviourExtractor()
         self.judge = DriftPoisonDisambiguationAgent(fs, self.cfg.disamb, seed)
-        self.ti = ThreatIntelValidationAgent(self.retriever, self.behaviour)
-        self.explainer = Explainer(self.retriever)
+        llm_client = None
+        if self.cfg.llm_vote != "off":
+            from ..llm import get_client
+            llm_client = get_client()
+        self.ti = ThreatIntelValidationAgent(self.retriever, self.behaviour, self.cfg.llm_vote, llm_client)
+        self.explainer = Explainer(self.retriever, backend=self.cfg.explainer_backend)
         self.detection = DetectionAgent(self.behaviour, self.explainer)
         self.updater = GatedAdaptationAgent(self.cfg.adapt, seed, tag)
         self.audit: list[dict] = []
         self.history: list[dict] = []
         self.round = 0
+        self.last_batch: dict = {}      # internals of the most recent batch (read by the coordinator / XAI)
 
     # -- convenience --------------------------------------------------
     @property
@@ -106,6 +113,12 @@ class TrustGuardNIDS:
             tv = np.full(n, INCONCLUSIVE)
         s = rep.suspicion
         supported, contra = tv == SUPPORTED, tv == CONTRADICTED
+        if cfg.use_ti and "llm" in ti:
+            o = ti["llm"]
+            self.log("Threat-Intel Validator", f"LLM second opinion ({o['mode']}, {o['model']})",
+                     f"agreed on {o['agreement']:.0%} of samples; {o['disagreements']} disagreement(s) logged. "
+                     + ("The deterministic verdict stays authoritative." if o["mode"] == "advisory" else "Disagreements were downgraded to inconclusive."),
+                     "info")
 
         # 3 -- decision fusion
         if cfg.use_disambiguation:
@@ -161,6 +174,8 @@ class TrustGuardNIDS:
             fn = int((~quarantine & truth_poison).sum())
             out["poison_precision"] = tp / max(tp + fp, 1); out["poison_recall"] = tp / max(tp + fn, 1)
             out["clean_discarded"] = fp / max(int((~truth_poison).sum()), 1)
+        self.last_batch = {"report": rep, "ti_verdict": tv, "ti": ti if cfg.use_ti else None, "quarantine": quarantine,
+                           "reasons": reasons, "X": Xb, "y": yb, "rescued": rescued}
         self.history.append({k: v for k, v in out.items() if k != "quarantine_mask"})
         return out
 

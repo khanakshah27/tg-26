@@ -160,7 +160,7 @@ def run_one(system_name: str, w: World, scn: dict, seed: int, truth_kb, kb_used,
         out["kb"] = integrity_metrics(retr, poison_info)
         Xa_, pa_ = _alert_sample(sys_, w, w.rounds[-1], 30)
         if len(Xa_):
-            ex = getattr(sys_, "explainer", None) or getattr(sys_, "explainer")
+            ex = Explainer(sys_.explainer.retriever, backend="template")   # published results use the deterministic template
             gs = []
             beh = getattr(sys_, "behaviour", None)
             if beh is None:

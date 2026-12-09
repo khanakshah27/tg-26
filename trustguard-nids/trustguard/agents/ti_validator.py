@@ -38,10 +38,16 @@ class Evidence:
 class ThreatIntelValidationAgent:
     name = "Threat-Intel Validator"
 
-    def __init__(self, retriever: TrustScoredRetriever, behaviour: BehaviourExtractor | None = None) -> None:
+    def __init__(self, retriever: TrustScoredRetriever, behaviour: BehaviourExtractor | None = None,
+                 llm_vote: str = "off", llm_client=None) -> None:
         self.retriever = retriever
         self.behaviour = behaviour or BehaviourExtractor()
         self._cache: dict[tuple, Evidence] = {}
+        # "off" | "advisory" (LLM opinion is logged and measured, the deterministic verdict stays authoritative)
+        # | "ensemble" (when the LLM and the deterministic verdict disagree the sample is INCONCLUSIVE)
+        self.llm_vote = llm_vote
+        self.llm_client = llm_client
+        self.llm_log: list[dict] = []          # every disagreement, for the audit trail
 
     def set_retriever(self, retriever: TrustScoredRetriever) -> None:
         self.retriever = retriever
@@ -88,7 +94,35 @@ class ThreatIntelValidationAgent:
             else:
                 if ev.mal >= 0.60 and ev.strength >= 0.30:
                     verdict[i] = SUPPORTED
-        return {"verdict": verdict, "mal": mal, "strength": strength, "indicators": ind, "patterns": pats}
+        out = {"verdict": verdict, "mal": mal, "strength": strength, "indicators": ind, "patterns": pats}
+        if self.llm_vote != "off" and self.llm_client is not None:
+            out["llm"] = self._llm_opinions(pats, y, verdict)
+            if self.llm_vote == "ensemble":
+                dis = out["llm"]["verdict"] != verdict
+                out["verdict"] = np.where(dis, INCONCLUSIVE, verdict)
+        return out
+
+    def _llm_opinions(self, pats: list, y: np.ndarray, det_verdict: np.ndarray) -> dict:
+        """One LLM call per distinct (indicator pattern, label) pair; disagreements are logged."""
+        from ..genai.ti_opinion import second_opinion
+        cache: dict[tuple, dict] = {}
+        codes = np.full(len(y), INCONCLUSIVE, dtype=int)
+        for i, p in enumerate(pats):
+            key = (p, int(y[i] == BENIGN))
+            if key not in cache:
+                keys = [k for k, on in zip(INDICATOR_KEYS, p) if on]
+                cache[key] = second_opinion(self.retriever, keys, "Benign" if y[i] == BENIGN else CLASSES[int(y[i])], self.llm_client)
+            codes[i] = cache[key]["code"]
+        n_dis = int((codes != det_verdict).sum())
+        for key, o in cache.items():
+            det = [det_verdict[i] for i, p in enumerate(pats) if (p, int(y[i] == BENIGN)) == key]
+            if det and o["code"] != det[0]:
+                self.llm_log.append({"indicators": [k for k, on in zip(INDICATOR_KEYS, key[0]) if on], "label_benign": bool(key[1]),
+                                     "deterministic": VERDICT_NAME[int(det[0])], "llm": o["verdict"], "reasons": o["reasons"]})
+        self.llm_log = self.llm_log[-200:]
+        return {"verdict": codes, "disagreements": n_dis, "agreement": 1 - n_dis / max(len(y), 1),
+                "calls": len(cache), "model": next(iter(cache.values()))["model"] if cache else None,
+                "mode": self.llm_vote}
 
     def describe_sample(self, x: np.ndarray, label: int) -> dict:
         """Human-readable validation of a single flow (used by the UI)."""

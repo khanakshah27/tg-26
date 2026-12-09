@@ -132,4 +132,4 @@ class RagNIDS(DriftAdaptiveNIDS):
     def __init__(self, fs, kb: KnowledgeBase, seed=0, buffer_cap=9000, as_of: date | None = None):
         super().__init__(fs, seed, buffer_cap)
         self.retriever = TrustScoredRetriever(kb, trust_on=False, as_of=as_of)
-        self.explainer = Explainer(self.retriever)
+        self.explainer = Explainer(self.retriever, backend="template")
