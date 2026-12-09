@@ -119,7 +119,29 @@ Studies and their outputs: `run_experiments.py` → `results/experiments.json`, 
 ## Results at a glance
 
 <!-- RESULTS:START -->
-(run `python scripts/update_readme_results.py` after `scripts/run_experiments.py`)
+
+**Data: SYNTHETIC generator** · protocol **test** · seeds 100–101 (2 seeds) · 6 rounds · generated 2026-12-09.
+These are TEST-seed results: thresholds, calibration and hyper-parameters were fixed on dev seeds 0-4 (see `results/tuning_dev.json`, `results/operating_point.json`). **Quick profile (2 seeds, 6 rounds, 4 scenarios): too few seeds for significance; the full protocol was not run for this README.**
+
+"Best baseline" = best of the adaptive baselines (the Static model never learns, so it has no evasion and poor accuracy under drift; see RESULTS.md for it). With 2 seeds the smallest possible Wilcoxon p-value is 0.5, so nothing can be significant. ASR (rel.) = backdoor evasion minus the same quantity for a clean-trained control model (0 = no back door). Δ = TrustGuard − best baseline for that measure; p = paired Wilcoxon, Holm-corrected.
+
+| Scenario | Macro-F1: TrustGuard | best baseline | Δ (p) | ASR rel.: TrustGuard | best baseline | Δ (p) | Good data discarded |
+|---|---|---|---|---|---|---|---|
+| Normal traffic evolution | 0.932 | 0.934 (Drift-adaptive NIDS) | -0.003 (p=1) | 0.060 | 0.000 (ADWIN + confident learning + RONI (strongest baseline)) | +0.060 (p=1) | – |
+| Label-flipping poisoning | 0.947 | 0.946 (Poison-defended NIDS (k-NN filter)) | +0.001 (p=1) | 0.027 | 0.000 (Drift-adaptive NIDS) | +0.027 (p=1) | 2.3% |
+| Backdoor poisoning | 0.942 | 0.945 (Always-update NIDS) | -0.002 (p=1) | 0.009 | 0.000 (Drift-adaptive NIDS) | +0.009 (p=1) | 2.6% |
+| Drift + flipping + backdoor + poisoned threat-intel library | 0.929 | 0.929 (Always-update NIDS) | -0.001 (p=1) | 0.114 | 0.583 (Poison-defended NIDS (k-NN filter)) | -0.469 (p=1) | 2.4% |
+
+**Significantly better than the strongest baseline (0):** none
+
+**NOT significantly different (8):** Normal traffic evolution — accuracy vs Drift-adaptive NIDS (-0.003, p=1); Normal traffic evolution — evasion vs ADWIN + confident learning + RONI (strongest baseline) (+0.060, p=1); Label-flipping poisoning — accuracy vs Poison-defended NIDS (k-NN filter) (+0.001, p=1); Label-flipping poisoning — evasion vs Drift-adaptive NIDS (+0.027, p=1); Backdoor poisoning — accuracy vs Always-update NIDS (-0.002, p=1); Backdoor poisoning — evasion vs Drift-adaptive NIDS (+0.009, p=1); Drift + flipping + backdoor + poisoned threat-intel library — accuracy vs Always-update NIDS (-0.001, p=1); Drift + flipping + backdoor + poisoned threat-intel library — evasion vs Poison-defended NIDS (k-NN filter) (-0.469, p=1)
+
+**Significantly WORSE (0):** none
+
+**Drift vs poisoning (Judge macro-F1 against one-signal sanity checks):** Normal traffic evolution: Judge 0.43 vs shift-only 0.43 / label-noise-only 0.15; Label-flipping poisoning: Judge 1.00 vs shift-only 0.14 / label-noise-only 1.00; Backdoor poisoning: Judge 1.00 vs shift-only 0.14 / label-noise-only 0.87; Drift + flipping + backdoor + poisoned threat-intel library: Judge 0.52 vs shift-only 0.05 / label-noise-only 0.10
+
+Full tables, confusion matrices, delays, ablations, sweeps: `results/RESULTS.md` and the app's Results page.
+
 <!-- RESULTS:END -->
 
 ## AI layer: language models, RAG and explainability

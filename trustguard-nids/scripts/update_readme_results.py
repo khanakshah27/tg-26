@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 START, END = "<!-- RESULTS:START -->", "<!-- RESULTS:END -->"
-BASELINES = ["static", "always-update", "drift-adaptive", "poison-defended", "rag-nids", "adwin", "replay-reservoir", "replay-window", "cleanlab", "roni", "spectral", "combined"]
+BASELINES = ["always-update", "drift-adaptive", "poison-defended", "rag-nids", "adwin", "replay-reservoir", "replay-window", "cleanlab", "roni", "spectral", "combined"]
 
 
 def mean(row, k):
@@ -25,8 +25,8 @@ def section(res: dict) -> str:
     data = {"synthetic": "SYNTHETIC generator", "cic-ids2017": "CIC-IDS2017", "unsw-nb15": "UNSW-NB15"}.get(res["dataset"], res["dataset"])
     out = [START, "", f"**Data: {data}** · protocol **{p.get('name', '?')}** · seeds {res['seeds'][0]}–{res['seeds'][-1]} ({len(res['seeds'])} seeds) · {res['rounds']} rounds · generated {res.get('generated', '')[:10]}.",
            ("These are TEST-seed results: thresholds, calibration and hyper-parameters were fixed on dev seeds 0-4 (see `results/tuning_dev.json`, `results/operating_point.json`)."
-            if p.get("name") == "test" else "**These are DEV-seed results; do not quote them as headline numbers.**") + (" Quick profile: " if p.get("quick") else ""), "",
-           "ASR (rel.) = backdoor evasion minus the same quantity for a clean-trained control model (0 = no back door). Δ = TrustGuard − best baseline for that measure; p = paired Wilcoxon, Holm-corrected.", "",
+            if p.get("name") == "test" else "**These are DEV-seed results; do not quote them as headline numbers.**") + (" **Quick profile (2 seeds, 6 rounds, 4 scenarios): too few seeds for significance; the full protocol was not run for this README.**" if p.get("quick") else ""), "",
+           "\"Best baseline\" = best of the adaptive baselines (the Static model never learns, so it has no evasion and poor accuracy under drift; see RESULTS.md for it). With 2 seeds the smallest possible Wilcoxon p-value is 0.5, so nothing can be significant. ASR (rel.) = backdoor evasion minus the same quantity for a clean-trained control model (0 = no back door). Δ = TrustGuard − best baseline for that measure; p = paired Wilcoxon, Holm-corrected.", "",
            "| Scenario | Macro-F1: TrustGuard | best baseline | Δ (p) | ASR rel.: TrustGuard | best baseline | Δ (p) | Good data discarded |", "|---|---|---|---|---|---|---|---|"]
     notes_worse, notes_ns, notes_better = [], [], []
     for sc, r in res["scenarios"].items():
@@ -58,13 +58,13 @@ def section(res: dict) -> str:
     ds = [(sc, r["disambiguation"]) for sc, r in res["scenarios"].items() if r.get("disambiguation")]
     if ds:
         out += ["**Drift vs poisoning (Judge macro-F1 against one-signal sanity checks):** " + "; ".join(
-            f"{r['title'].split(' (')[0]}: Judge {d['judge']['macro_f1']:.2f} vs shift-only {d['baselines']['shift_only']['macro_f1']:.2f} / label-noise-only {d['baselines']['label_noise_only']['macro_f1']:.2f}" for sc, d in ds), ""]
+            f"{res['scenarios'][sc]['title'].split(' (')[0]}: Judge {d['judge']['macro_f1']:.2f} vs shift-only {d['baselines']['shift_only']['macro_f1']:.2f} / label-noise-only {d['baselines']['label_noise_only']['macro_f1']:.2f}" for sc, d in ds), ""]
     out += ["Full tables, confusion matrices, delays, ablations, sweeps: `results/RESULTS.md` and the app's Results page.", "", END]
     return "\n".join(out)
 
 
 def main() -> None:
-    res = json.loads((ROOT / "results" / "experiments.json").read_text())
+    res = json.loads((ROOT / "results" / (sys.argv[1] if len(sys.argv) > 1 else "experiments.json")).read_text())
     new = section(res)
     p = ROOT / "README.md"
     s = p.read_text()
