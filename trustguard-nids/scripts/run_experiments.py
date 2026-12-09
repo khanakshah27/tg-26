@@ -22,13 +22,17 @@ def main():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--rounds", type=int, default=6)
-    ap.add_argument("--dataset", default="synthetic", help="synthetic | cic-ids2017 | unsw-nb15")
+    ap.add_argument("--dataset", default="synthetic", help="synthetic | cic-ids2017 | unsw-nb15 | metasploit (lab captures or mock fixtures)")
     ap.add_argument("--out", default="experiments.json")
     ap.add_argument("--no-sweeps", action="store_true")
     a = ap.parse_args()
 
     stream = None
-    if a.dataset != "synthetic":
+    if a.dataset == "metasploit":          # lab captures you imported, else the labelled MOCK fixtures
+        from trustguard.redteam.dataset import load_lab_stream
+        stream = load_lab_stream()
+        print("lab stream:", stream.name, "(MOCK fixtures, not real captures)" if stream.mock else "(imported lab captures)")
+    elif a.dataset != "synthetic":
         from trustguard.data.loaders import load_dataset
         stream = load_dataset(a.dataset)
     seeds = list(range(1 if a.quick else a.seeds))

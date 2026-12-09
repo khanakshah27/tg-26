@@ -24,6 +24,7 @@ SOURCE_PRIOR = {
     "baseline-profile": 0.90,
     "vendor-advisory": 0.80,
     "community": 0.50,
+    "metasploit": 0.40,       # offensive-tool descriptions: deliberately low authority
     "unknown": 0.15,
 }
 AUTHORITATIVE_MIN_PRIOR = 0.90

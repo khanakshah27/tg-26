@@ -1,0 +1,5 @@
+# Lab targets TrustGuard may accept captures for. Edit to match YOUR isolated lab (host-only network).
+# Only private / loopback / link-local addresses are honoured, and ranges wider than a /24 are ignored.
+# Imports are also refused unless TRUSTGUARD_REDTEAM_I_OWN_THESE_TARGETS=yes is set.
+targets:
+  - 192.168.56.0/24      # example VirtualBox host-only network; change or remove

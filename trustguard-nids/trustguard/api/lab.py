@@ -31,7 +31,10 @@ BATCH = 1200
 class Lab:
     def __init__(self, seed: int = 7, stream=None) -> None:
         self.lock = threading.RLock()
-        if stream is None and os.environ.get("TRUSTGUARD_DATASET"):
+        if stream is None and os.environ.get("TRUSTGUARD_DATASET") == "metasploit":
+            from ..redteam.dataset import load_lab_stream
+            stream = load_lab_stream()
+        elif stream is None and os.environ.get("TRUSTGUARD_DATASET"):
             from ..data.loaders import load_dataset
             stream = load_dataset(os.environ["TRUSTGUARD_DATASET"])
         self.stream = stream or SyntheticStream()
