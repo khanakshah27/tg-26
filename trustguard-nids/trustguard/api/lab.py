@@ -94,8 +94,8 @@ class Lab:
     # ------------------------------------------------------------------
     def _eval(self, system, s: float) -> dict:
         rng = np.random.default_rng(10_000 + self.round * 7 + int(s * 100))
-        Xt, yt = self.stream.sample(1200, s, rng)
-        Xa, _ = self.stream.attack_flows(500, s, rng)
+        Xt, yt = self.stream.sample_test(1200, s, rng)
+        Xa, _ = self.stream.attack_flows_test(500, s, rng)
         pred = system.predict(Xt)
         am = attack_metrics(yt, pred)
         p_plain = system.predict(Xa); p_trig = system.predict(stamp_trigger(Xa))

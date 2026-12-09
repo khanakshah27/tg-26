@@ -83,8 +83,8 @@ def build_world(scn: dict, seed: int, rounds: int = 6, stream=None, poison_rate:
         # poisoning starts in round 2 so that round 1 is a clean reference point
         kind = scn["poison"] if t >= 1 else "none"
         Xp, yp, mask = apply_poison(Xb, yb, kind, rate, rng)
-        Xt, yt = stream.sample(N_TEST, s, rng)
-        Xa, _ = stream.attack_flows(600, s, rng)
+        Xt, yt = stream.sample_test(N_TEST, s, rng)          # disjoint test pool: no flow is used both to adapt and to evaluate
+        Xa, _ = stream.attack_flows_test(600, s, rng)
         rd.append(dict(s=s, Xb=Xp, yb=yp, mask=mask, Xt=Xt, yt=yt, Xa=Xa, poisoned=kind != "none"))
     return World(fs, X0, y0, Xv, yv, rd)
 

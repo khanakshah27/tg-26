@@ -138,3 +138,10 @@ class SyntheticStream:
     def attack_flows(self, n: int, s: float, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
         mix = {c: (0.0 if c == "Benign" else 1.0) for c in CLASSES}
         return self.sample(n, s, rng, mix)
+
+    # held-out draws: the generator is memoryless, so independent draws are already disjoint from training data
+    def sample_test(self, n: int, s: float = 0.0, rng=None, mix=None):
+        return self.sample(n, s, rng, mix)
+
+    def attack_flows_test(self, n: int, s: float, rng):
+        return self.attack_flows(n, s, rng)
