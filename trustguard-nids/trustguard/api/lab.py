@@ -13,6 +13,7 @@ from datetime import date
 import numpy as np
 
 from ..agents.adaptation import AdaptationConfig
+from ..agents.coordinator import Coordinator
 from ..agents.orchestrator import TrustGuardConfig, TrustGuardNIDS
 from ..config import BENIGN, CLASSES, CLASS_PLAIN, FEATURES
 from ..data.poisoning import apply_poison, stamp_trigger
@@ -23,6 +24,8 @@ from ..intel.kb_poison import POISON_KINDS, integrity_metrics, poison_kb
 from ..intel.retriever import TrustScoredRetriever
 from ..intel.seed import build_seed_kb, load_feeds
 from ..models.detector import attack_metrics, macro_f1
+from ..xai.attribution import FeatureAttributor
+from ..xai.phases import explain_trust, explain_ti
 
 AS_OF = date(2026, 12, 2)
 BATCH = 1200
@@ -63,6 +66,8 @@ class Lab:
                                          self.seed, as_of=AS_OF, tag="lab")
                 self.progress = "calibrating the Drift–Poison Judge"
                 self.pg.bootstrap(X0, y0, Xv, yv, BATCH)
+                self.co = Coordinator(self.pg)
+                self.last_assistant: dict | None = None
                 self.un = NaiveAdaptiveNIDS(self.fs, self.seed)
                 self.un.bootstrap(X0, y0, Xv, yv, BATCH)
                 self.round = 0
@@ -117,28 +122,64 @@ class Lab:
             rng = np.random.default_rng(self.seed * 1000 + self.round)
             Xb, yb = self.stream.sample(BATCH, drift, rng)
             Xp, yp, mask = apply_poison(Xb, yb, poison, rate, rng)
-            self.regime = drift
-            t0 = time.time()
-            info = self.pg.process_batch(Xp, yp, mask)
-            self.un.process_batch(Xp, yp, mask)
-            entry = self._record(self.round, drift, poison, rate, info, None)
-            n_poison = int(mask.sum())
-            caught = int((info["quarantine_mask"] & mask).sum())
-            story = self._story(info, entry, drift, poison, rate, n_poison, caught, len(yp))
-            judge = info["judge"]
-            return {
-                "round": self.round,
-                "scenario": {"drift": drift, "poison": poison, "rate": rate},
-                "batch": {"size": int(len(yp)), "poisoned": n_poison},
-                "protected": {**entry["protected"], "model_version": info["model_version"], "verdict": info["verdict"],
-                              "meaning": info["meaning"], "update": info["update"], "quarantined": info["n_quarantined"],
-                              "accepted": info["n_accepted"], "rescued": info["n_rescued"], "ti": info["ti"],
-                              "poison_caught": caught, "poison_missed": n_poison - caught,
-                              "clean_discarded": int((info["quarantine_mask"] & ~mask).sum()), "notes": info["notes"],
-                              "judge": judge, "seconds": round(time.time() - t0, 1)},
-                "unprotected": entry["unprotected"],
-                "story": story, "history": self.history,
-            }
+            return self._run(Xp, yp, mask, drift, poison, rate)
+
+    def feed_flows(self, X: np.ndarray, y: np.ndarray, poison: str = "none", rate: float = 0.0) -> dict:
+        """Push externally supplied labelled flows (e.g. lab captures) through the pipeline."""
+        with self.lock:
+            if not self.ready:
+                raise RuntimeError("lab not ready")
+            self.round += 1
+            rng = np.random.default_rng(self.seed * 1000 + self.round)
+            Xp, yp, mask = apply_poison(X, y, poison, float(np.clip(rate, 0, 0.5)), rng)
+            return self._run(Xp, yp, mask, 0.0, poison, float(rate))
+
+    def _run(self, Xp, yp, mask, drift, poison, rate) -> dict:
+        self.regime = drift
+        t0 = time.time()
+        info = self.co.process_batch(Xp, yp, mask)
+        self.un.process_batch(Xp, yp, mask)
+        entry = self._record(self.round, drift, poison, rate, info, None)
+        n_poison = int(mask.sum())
+        caught = int((info["quarantine_mask"] & mask).sum())
+        story = self._story(info, entry, drift, poison, rate, n_poison, caught, len(yp))
+        judge = info["judge"]
+        self.last_assistant = self._assistant_view(info)
+        return {
+            "round": self.round,
+            "scenario": {"drift": drift, "poison": poison, "rate": rate},
+            "batch": {"size": int(len(yp)), "poisoned": n_poison},
+            "protected": {**entry["protected"], "model_version": info["model_version"], "verdict": info["verdict"],
+                          "meaning": info["meaning"], "update": info["update"], "quarantined": info["n_quarantined"],
+                          "accepted": info["n_accepted"], "rescued": info["n_rescued"], "ti": info["ti"],
+                          "poison_caught": caught, "poison_missed": n_poison - caught,
+                          "clean_discarded": int((info["quarantine_mask"] & ~mask).sum()), "notes": info["notes"],
+                          "judge": judge, "seconds": round(time.time() - t0, 1)},
+            "unprotected": entry["unprotected"],
+            "story": story, "history": self.history, "assistant": self.last_assistant,
+        }
+
+    def _assistant_view(self, info: dict) -> dict:
+        s = info["summary"]
+        llm = {k: s.get(k) for k in ("model", "provider", "mock", "latency_s", "cost_usd")}
+        return {"summary": {k: s.get(k) for k in ("summary", "review_items", "source", "factuality", "problems", "record")},
+                "recommendations": info["recommendations"], "messages": info["agent_messages"], "state": info["state"], "llm": llm}
+
+    def regenerate_assistant(self) -> dict:
+        """Re-run only the summariser and recommender with the currently selected model (no new batch)."""
+        with self.lock:
+            if not self.last_assistant:
+                raise KeyError("no batch yet")
+            from ..genai.recommend import recommend
+            from ..genai.summarise import summarise
+            from ..llm import get_client
+            c = get_client()
+            rec, st = self.last_assistant["summary"]["record"], self.last_assistant["state"]
+            s, r = summarise(rec, c), recommend(st, c)
+            self.last_assistant = {**self.last_assistant, "recommendations": r,
+                                   "summary": {k: s.get(k) for k in ("summary", "review_items", "source", "factuality", "problems", "record")},
+                                   "llm": {k: s.get(k) for k in ("model", "provider", "mock", "latency_s", "cost_usd")}}
+            return self.last_assistant
 
     def _story(self, info, entry, drift, poison, rate, n_poison, caught, n) -> list[str]:
         P, U = entry["protected"], entry["unprotected"]
@@ -198,6 +239,10 @@ class Lab:
             alert["validation"] = self.pg.ti.describe_sample(X, d["pred"])
             alert["truth"] = CLASSES[int(self.last_sample["y"][index])]
             alert["features_plain"] = [{"name": f, "value": float(v)} for f, v in zip(FEATURES, X)]
+            U = self.pg.updater
+            att = FeatureAttributor(self.pg.detector, U.Xbuf, U.ybuf)
+            alert["xai"] = {"detector": att.explain(X).to_dict(),
+                            "ti_validator": explain_ti(alert["validation"], self.kb.entries).to_dict()}
             return alert
 
     # ------------------------------------------------------------------

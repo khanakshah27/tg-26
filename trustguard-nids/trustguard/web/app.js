@@ -82,7 +82,7 @@ const meter = (v, cls = "", lg = false) => `<div class="meter ${cls} ${lg ? "lg"
 // ---------------------------------------------------------------- app state / router
 const S = { status: null, lab: { drift: 0.0, poison: "none", rate: 0.2, preset: "calm", history: [], last: null, running: false, autoplay: false, metric: "f1" },
             monitor: { rows: null, accuracy: null, share: 0.35, drift: 0.0, n: 24 }, results: null, resultsScn: null, libQuery: "" };
-const routes = { "/": pageHome, "/lab": pageLab, "/monitor": pageMonitor, "/library": pageLibrary, "/log": pageLog, "/results": pageResults, "/how": pageHow };
+const routes = { "/": pageHome, "/lab": pageLab, "/monitor": pageMonitor, "/library": pageLibrary, "/log": pageLog, "/assistant": pageAssistant, "/redteam": pageRedteam, "/ai-eval": pageAiEval, "/results": pageResults, "/how": pageHow };
 let renderToken = 0;
 
 async function route() {
@@ -103,7 +103,7 @@ window.addEventListener("hashchange", route);
 async function refreshStatus() {
   try { S.status = await api("/api/status"); } catch (e) { S.status = { ready: false, progress: "connecting…" }; }
   const f = $("#sidefoot"), st = S.status;
-  if (st.ready) f.innerHTML = `<span class="dot"></span><b>Protected</b><br>Model v${st.model_version} · ${st.kb.eligible}/${st.kb.entries} library entries trusted${st.kb_poisoned ? ' · <span style="color:var(--rose-d);font-weight:700">library under attack</span>' : ""}`;
+  if (st.ready) f.innerHTML = `<span class="dot"></span><b>Protected</b><br>Model v${st.model_version} · ${st.kb.eligible}/${st.kb.entries} library entries trusted${st.kb_poisoned ? ' · <span style="color:var(--rose-d);font-weight:700">library under attack</span>' : ""}<br>AI: ${esc(st.llm.active)}${st.llm.mock ? " (offline mock)" : ""}${st.lab_data.mock ? " · mock lab data" : ""}`;
   else f.innerHTML = `<span class="dot warn"></span><b>Warming up…</b><br>${esc(st.progress || "")}`;
   return st;
 }
@@ -324,6 +324,7 @@ function renderLab() {
     </div>
     <div class="card">
       <div class="verdict ${P.verdict}">${verdictIcon}<div><div class="big">Judge’s verdict: ${verdictName}</div><div class="small" style="opacity:.9">${esc(P.meaning)}</div></div></div>
+      <div class="row sp-8" style="gap:8px">${why("judge-" + r.round, r.assistant.messages[1].explanation, "Why this verdict?")}${why("gate-" + r.round, r.assistant.messages[4].explanation, "Why was the update " + (upd.status === "committed" ? "accepted" : upd.status) + "?")}</div>
       <div class="grid g2 sp-16" style="gap:26px">
         <div>
           <h3 style="font-size:15px;margin-bottom:6px">Why the Judge thinks so</h3>
@@ -343,6 +344,9 @@ function renderLab() {
       </div>
       ${P.notes && P.notes.length ? `<hr class="soft"><div class="small muted"><b style="color:var(--ink)">Judge’s notes:</b> ${P.notes.map(esc).join(" ")}</div>` : ""}
     </div>
+    <div class="card"><div class="row between wrap"><h3>AI assistant’s report</h3><div>${llmBadge(r.assistant.llm)}</div></div>
+      <p class="sp-8">${esc(r.assistant.summary.summary)}</p>
+      <p class="small muted sp-8">Top suggestion: <b>${esc(ACTION_PLAIN[r.assistant.recommendations.actions[0].action] || r.assistant.recommendations.actions[0].action)}</b> (suggestions only — nothing runs automatically). <a href="#/assistant">Open the full report</a></p></div>
     <div class="card">
       <div class="row between wrap"><div><h3>How the two systems did, round by round</h3><p class="sub" style="margin:0">Pink bands mark rounds where the data was poisoned.</p></div>
       <div class="seg" id="metric">${[["f1", "Accuracy"], ["miss", "Attacks missed"], ["asr", "Trigger evasion"]].map(([k, n]) => `<button data-m="${k}" class="${L.metric === k ? "on" : ""}">${n}</button>`).join("")}</div></div>
@@ -418,7 +422,8 @@ async function openAlert(i) {
       <div class="row wrap sp-8" style="gap:8px"><span class="pill ${FAMILY_COLOR[a.family]}">${pct(a.confidence)} confident</span><span class="pill ${verdictPill[0]}">${verdictPill[1]}</span>${a.truth !== a.family ? `<span class="pill rose">Truth: ${esc(FAMILY_PLAIN[a.truth])}</span>` : `<span class="pill gray">Matches the truth</span>`}</div>
       <h4 class="sp-24" style="font-size:15px">In plain words</h4>
       <div class="explain-text sp-8"><p>${ex.sentences.map((s) => esc(s.text) + s.evidence.map((e) => `<span class="cite">${esc(e)}</span>`).join("")).join(" ")}</p></div>
-      ${ex.llm_text ? `<div class="callout sky sp-16">${I.info}<div><b>Language-model summary (checked against the evidence)</b><p class="small">${esc(ex.llm_text)}</p></div></div>` : ""}
+      ${llmBlock(ex.llm)}
+      ${xaiBlock(a.xai, i)}
       <h4 class="sp-24" style="font-size:15px">What the detector noticed</h4>
       <div class="row wrap sp-8" style="gap:8px">${v.indicators.length ? v.indicators.map((x) => `<span class="pill sky">${esc(x.label)}</span>`).join("") : '<span class="small muted">Nothing unusual about the behaviour.</span>'}</div>
       <h4 class="sp-24" style="font-size:15px">Evidence used ${tip("Only library entries with a high trust score may be used. Each one is shown with its source and trust score.")}</h4>
@@ -456,7 +461,7 @@ async function renderLibrary() {
     <td class="small">${esc(SOURCE_PLAIN[e.source] || e.source)}<div class="xs faint">${e.verified ? "✓ signed" : "✗ not verified"}</div></td>
     <td><div class="row" style="gap:10px"><div style="flex:1">${meter(e.trust, e.eligible ? "mint" : "rose", true)}</div><b class="small">${pct(e.trust)}</b></div>
       <div class="grid g2 sp-8" style="gap:4px 14px"><div class="badge-bar"><span>Provenance</span>${meter(e.provenance, "")}</div><div class="badge-bar"><span>Agreement</span>${meter(e.consistency, "")}</div><div class="badge-bar"><span>Freshness</span>${meter(e.temporal, "")}</div><div class="badge-bar"><span>Integrity</span>${meter(e.integrity, "")}</div></div></td>
-    <td>${e.eligible ? '<span class="pill mint">Trusted</span>' : '<span class="pill rose">Held out</span>'}${e.poisoned ? `<div class="xs sp-8" style="color:var(--rose-d)">☠ ${esc(e.poison_kind.replace("_", " "))}</div>` : ""}</td></tr>`).join("")}
+    <td>${e.eligible ? '<span class="pill mint">Trusted</span>' : '<span class="pill rose">Held out</span>'}<div class="sp-8">${whyLazy("trust-" + e.id, "/api/xai/trust/" + encodeURI(e.id))}</div>${e.poisoned ? `<div class="xs sp-8" style="color:var(--rose-d)">☠ ${esc(e.poison_kind.replace("_", " "))}</div>` : ""}</td></tr>`).join("")}
   </tbody></table></div>`;
   const rb = $("#kb-reset"), pb = $("#kb-poison");
   if (pb) pb.onclick = async () => { pb.disabled = true; await api("/api/kb/poison", { method: "POST", body: { n_per_kind: 2 } }); toast("Library attacked: 12 poisoned entries injected."); refreshStatus(); renderLibrary(); };
@@ -474,7 +479,7 @@ async function pageLog(view) {
 }
 async function renderLog() {
   const box = $("#log"); if (!box) return;
-  const [vs, q, au] = await Promise.all([api("/api/versions"), api("/api/quarantine?limit=30"), api("/api/audit?limit=60")]);
+  const [vs, q, au, asst] = await Promise.all([api("/api/versions"), api("/api/quarantine?limit=30"), api("/api/audit?limit=60"), api("/api/llm/assistant")]);
   const iconFor = { Detector: "eye", "Drift–Poison Judge": "scale", "Threat-Intel Validator": "search", "Safe Updater": "refresh" };
   const colFor = { Detector: "sky", "Drift–Poison Judge": "rose", "Threat-Intel Validator": "mint", "Safe Updater": "peach" };
   box.innerHTML = `<div class="grid g2" style="gap:22px;align-items:start">
@@ -486,6 +491,7 @@ async function renderLog() {
         <div class="xs muted">${esc(e.reason)}</div><div class="xs faint">Fact-check: ${esc(e.ti_verdict)} · suspicion ${pct(e.suspicion)} · round ${e.round}</div>
         ${e.status === "held" ? `<div class="row sp-8" style="gap:8px"><button class="btn btn-mint sm" data-q="${esc(e.id)}" data-a="release">Label is correct — learn it</button><button class="btn btn-ghost sm" data-q="${esc(e.id)}" data-a="discard">Discard</button></div>` : ""}</div>`).join("") : `<div class="empty">${I.empty}<p>Nothing in quarantine yet. Run the live demo with tampering to see it fill up.</p></div>`}</div></div>
   </div>
+  <div class="card sp-24"><h3>Agent conversation</h3><p class="sub">Eight specialised agents hand the batch to each other. Each message comes with a plain-language “why”. The Judge, fact-checker, trust scoring and update gate are deterministic; the AI only explains, summarises and suggests.</p>${agentTrace(asst.messages)}</div>
   <div class="card sp-24"><h3>Activity log</h3><p class="sub">Newest first.</p><div class="feed">${au.events.length ? au.events.map((e) => `<div class="it ${e.level === "warn" ? "warn" : e.level === "ok" ? "ok" : ""}"><div class="ico ${colFor[e.agent] || "peri"}" style="width:34px;height:34px;border-radius:11px;display:grid;place-items:center"><span style="width:18px;height:18px;display:block">${I[iconFor[e.agent] || "shield"]}</span></div>
     <div><b>${esc(e.agent)} · ${esc(e.event)}</b><p>${esc(e.detail)}</p><p class="xs faint">Round ${e.round}</p></div></div>`).join("") : '<div class="empty">No activity yet.</div>'}</div></div>`;
   $$("[data-v]", box).forEach((b) => (b.onclick = async () => { await api("/api/versions/rollback", { method: "POST", body: { version: +b.dataset.v } }); toast(`Restored model version ${b.dataset.v}.`); refreshStatus(); renderLog(); }));
@@ -581,11 +587,15 @@ async function pageHow(view) {
       "Provenance: HMAC-SHA256 over each entry’s canonical content, checked against an ingestion-time manifest, times a source-authority prior. Consistency: weighted stance agreement with verified authoritative peers sharing an attack family, plus CVE/technique-ID existence checks. Temporal: exponential decay with source-specific half-lives (floored for verified authoritative sources), revoked = 0. Integrity: suspicious-phrase lexicon, keyword-stuffing density, benign-claim vs authoritative-indicator conflict. Trust = P^0.35 · E^0.20 · T^0.15 · X^0.30; eligibility threshold 0.45."],
     ["peach", "refresh", "Stage 3 — The Safe Updater learns carefully, and can undo", "Only trusted samples are used to retrain. The new model is tested on a small set of data that is known to be clean; if accuracy drops, or the model reacts to a discovered trigger, the update is <b>rolled back</b>. Every accepted model is saved as a numbered version you can restore, and held-back samples wait in a quarantine inbox for human review.",
       "Candidate = detector retrained on replay buffer ∪ accepted samples. Gate: reject if trusted-validation macro-F1 drops by more than 2.5 points, or if the candidate’s evasion rate under any previously discovered trigger rises by more than 15 points. More than 60% quarantined holds the whole batch. Checkpoints are joblib files under checkpoints/."],
-    ["sky", "eye", "Stage 4 — The Detector protects the network", "The updated model classifies traffic. For each alert it assembles a short explanation using only trusted evidence — what it looks like, which known technique it matches, related vulnerabilities, and what to do about it. Every factual sentence carries the ID of the library entry that supports it.",
-      "Detector: soft-voting ensemble of a Random Forest and Histogram Gradient Boosting on log-transformed 13-feature flow records. Explanations come from a deterministic grounded template by default; optional Ollama or Anthropic backends are accepted only if every cited evidence ID is in the retrieved set."],
+    ["sky", "eye", "Stage 4 — The Detector protects the network", "The updated model classifies traffic. For each alert, a language model writes a short explanation using only trusted library evidence — and every claim must cite the entry that supports it. Anything it cannot back up is removed; if the answer fails the checks, a built-in evidence-only explanation is used. Tap <b>Why?</b> anywhere to see what drove a decision.",
+      "Detector: soft-voting ensemble of a Random Forest and Histogram Gradient Boosting on log-transformed 13-feature flow records. Per-alert attribution uses SHAP if installed, otherwise occlusion. The RAG explainer sends trust-filtered evidence (delimited as untrusted data) to the selected model, requires JSON with cited evidence IDs, and validates every claim against the retrieved set; leakage and injection-followed are measured."],
+    ["sky", "book", "Stage 5 — The AI assistant reports and suggests", "After each batch a language model writes a short report and proposes next steps from a fixed list of actions. A checker compares every number with the system’s records and rejects impossible actions (for example, rolling back to a version that does not exist). It can suggest, never act: whether the model learns is decided only by the deterministic safety checks above.",
+      "Summaries are generated from the structured process_batch record only and fact-checked (numbers, verdict, update status); on failure the template summary is shown. The recommender chooses from REVIEW_QUARANTINE, ROLLBACK_TO_VERSION, BLOCK_SOURCE_REVIEW, RETRAIN_ON_NEW_DRIFT, REFRESH_THREAT_FEED, QUARANTINE_KB_ENTRY, NO_ACTION; targets are validated against live state and the output is never executed."],
   ].map(([c, ic, t, plain, tech]) => `<div class="card"><div class="row" style="align-items:flex-start;gap:16px"><div class="ico ${c}" style="width:46px;height:46px;border-radius:14px;display:grid;place-items:center;flex:none"><span style="width:24px;height:24px;display:block" class="svgwrap">${I[ic]}</span></div><div style="flex:1"><h3 style="font-size:18px">${t}</h3><p class="muted sp-8" style="font-size:15px">${plain}</p>
     <details class="gl sp-16"><summary>For the curious: technical detail</summary><div class="body">${tech}</div></details></div></div></div>`).join("")}
   <div class="card"><h3>What this project does <i>not</i> claim</h3><ul class="muted" style="line-height:1.8;padding-left:20px;margin:10px 0 0">
+    <li>Out of the box the language model is an <b>offline mock</b> (clearly labelled). The comparison of real models needs your own API keys and local models; committed evaluation results are mock-model results unless stated otherwise.</li>
+    <li>Lab traffic from a tool such as Metasploit differs statistically from production traffic, and the red-team page uses mock flows unless you import your own capture.</li>
     <li>The headline experiments use a <b>synthetic</b> flow generator with controllable drift. Loaders for CIC-IDS2017 and UNSW-NB15 are provided, but those datasets are not bundled.</li>
     <li>The library is a <b>curated sample</b> (≈60 entries). The indicator vocabulary and the seed library were designed together; with the full official feeds, retrieval quality would need to be re-validated.</li>
     <li>Attacks are <b>non-adaptive</b>: label flipping and a fixed constant-value backdoor. An attacker who knows the defence (varying triggers, clean-label poisoning, crafting library entries to score high on trust) could do better.</li>

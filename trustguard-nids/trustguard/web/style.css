@@ -306,3 +306,13 @@ hr.soft { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 }
 @media (max-width: 560px) { .hero h2 { font-size: 26px; } .page-head h2 { font-size: 23px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ------------------------------------------------ AI layer */
+select { font: inherit; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: #fff; color: var(--ink); max-width: 100%; }
+.factor { display: grid; gap: 4px; }
+.pick { border: 2px solid transparent; } .pick.on { border-color: var(--peri); background: var(--peri-s); }
+.pick:hover { border-color: var(--peri-m); }
+.why-btn { margin-left: 6px; }
+.chip input { accent-color: var(--peri); }
+.btn svg:not([fill="currentColor"]) { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pick { display: block; align-self: start; }
