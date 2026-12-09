@@ -1,0 +1,60 @@
+{
+ "generated": "2026-12-09T08:03:00+00:00",
+ "seed": 7,
+ "n_flows": 80,
+ "detector_macro_f1": 0.8755222368667747,
+ "attribution": [
+  {
+   "method": "occlusion",
+   "k": 1,
+   "deletion_drop": 0.35046361618179045,
+   "random_drop": 0.04650838489382449,
+   "insertion_gain": 0.06908803923605349,
+   "sparsity": 0.33269230769230773
+  },
+  {
+   "method": "occlusion",
+   "k": 3,
+   "deletion_drop": 0.5133724810534146,
+   "random_drop": 0.20406104640636302,
+   "insertion_gain": 0.19237924154227876,
+   "sparsity": 0.33269230769230773
+  },
+  {
+   "method": "occlusion",
+   "k": 5,
+   "deletion_drop": 0.464663354626099,
+   "random_drop": 0.27467031847456125,
+   "insertion_gain": 0.2942363714916434,
+   "sparsity": 0.33269230769230773
+  },
+  {
+   "method": "random (control)",
+   "k": 1,
+   "deletion_drop": 0.08207189352330505,
+   "random_drop": 0.04650838489382449,
+   "insertion_gain": 0.004196250904112747,
+   "sparsity": 0.5423076923076924
+  },
+  {
+   "method": "random (control)",
+   "k": 3,
+   "deletion_drop": 0.15904422092641918,
+   "random_drop": 0.20406104640636302,
+   "insertion_gain": 0.007997146279984216,
+   "sparsity": 0.5423076923076924
+  },
+  {
+   "method": "random (control)",
+   "k": 5,
+   "deletion_drop": 0.25188919880282,
+   "random_drop": 0.27467031847456125,
+   "insertion_gain": 0.007583948954713498,
+   "sparsity": 0.5423076923076924
+  }
+ ],
+ "stability_spearman": 0.720576069507747,
+ "shap_installed": false,
+ "reading": "faithfulness = drop in predicted-class probability when the top-k attributed features are removed (higher than the random deletion of k features means the explanation points at features the model really uses); stability = mean rank correlation of attributions across detectors retrained on bootstrap resamples; sparsity = share of features needed for 80 % of the total attribution (lower = more concise). Text groundedness and citation precision per model are in LLM_EVAL.md.",
+ "data": "synthetic flows (simulator), not real traffic"
+}
