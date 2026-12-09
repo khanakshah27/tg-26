@@ -1,0 +1,9 @@
+{
+ "n_trees": 60,
+ "max_depth": 14,
+ "boost_iter": 60,
+ "lr": 0.12,
+ "hgb_depth": 6,
+ "balance": "balanced",
+ "use_mlp": true
+}

@@ -1,0 +1,182 @@
+{
+ "dev_seeds": [
+  0,
+  1,
+  2
+ ],
+ "grid": {
+  "balance": [
+   "none",
+   "sqrt",
+   "balanced"
+  ],
+  "n_trees": [
+   60,
+   120
+  ],
+  "max_depth": [
+   10,
+   14,
+   20
+  ],
+  "boost_iter": [
+   60,
+   120
+  ],
+  "lr": [
+   0.08,
+   0.12
+  ],
+  "hgb_depth": [
+   4,
+   6
+  ],
+  "use_mlp": [
+   false,
+   true
+  ]
+ },
+ "evaluations": [
+  {
+   "params": {
+    "n_trees": 60,
+    "max_depth": 14,
+    "boost_iter": 60,
+    "lr": 0.12,
+    "hgb_depth": 6,
+    "balance": "none",
+    "use_mlp": false
+   },
+   "score": 0.9211473264357486,
+   "step": "defaults"
+  },
+  {
+   "params": {
+    "n_trees": 60,
+    "max_depth": 14,
+    "boost_iter": 60,
+    "lr": 0.12,
+    "hgb_depth": 6,
+    "balance": "sqrt",
+    "use_mlp": false
+   },
+   "score": 0.9234434738986788,
+   "step": "balance=sqrt"
+  },
+  {
+   "params": {
+    "n_trees": 60,
+    "max_depth": 14,
+    "boost_iter": 60,
+    "lr": 0.12,
+    "hgb_depth": 6,
+    "balance": "balanced",
+    "use_mlp": false
+   },
+   "score": 0.9235086645788338,
+   "step": "balance=balanced"
+  },
+  {
+   "params": {
+    "n_trees": 120,
+    "max_depth": 14,
+    "boost_iter": 60,
+    "lr": 0.12,
+    "hgb_depth": 6,
+    "balance": "balanced",
+    "use_mlp": false
+   },
+   "score": 0.9234254234970461,
+   "step": "n_trees=120"
+  },
+  {
+   "params": {
+    "n_trees": 60,
+    "max_depth": 10,
+    "boost_iter": 60,
+    "lr": 0.12,
+    "hgb_depth": 6,
+    "balance": "balanced",
+    "use_mlp": false
+   },
+   "score": 0.9228763867187205,
+   "step": "max_depth=10"
+  },
+  {
+   "params": {
+    "n_trees": 60,
+    "max_depth": 20,
+    "boost_iter": 60,
+    "lr": 0.12,
+    "hgb_depth": 6,
+    "balance": "balanced",
+    "use_mlp": false
+   },
+   "score": 0.9230268232909188,
+   "step": "max_depth=20"
+  },
+  {
+   "params": {
+    "n_trees": 60,
+    "max_depth": 14,
+    "boost_iter": 120,
+    "lr": 0.12,
+    "hgb_depth": 6,
+    "balance": "balanced",
+    "use_mlp": false
+   },
+   "score": 0.9234291476133547,
+   "step": "boost_iter=120"
+  },
+  {
+   "params": {
+    "n_trees": 60,
+    "max_depth": 14,
+    "boost_iter": 60,
+    "lr": 0.08,
+    "hgb_depth": 6,
+    "balance": "balanced",
+    "use_mlp": false
+   },
+   "score": 0.9226822811392944,
+   "step": "lr=0.08"
+  },
+  {
+   "params": {
+    "n_trees": 60,
+    "max_depth": 14,
+    "boost_iter": 60,
+    "lr": 0.12,
+    "hgb_depth": 4,
+    "balance": "balanced",
+    "use_mlp": false
+   },
+   "score": 0.9214464598894376,
+   "step": "hgb_depth=4"
+  },
+  {
+   "params": {
+    "n_trees": 60,
+    "max_depth": 14,
+    "boost_iter": 60,
+    "lr": 0.12,
+    "hgb_depth": 6,
+    "balance": "balanced",
+    "use_mlp": true
+   },
+   "score": 0.9267052448426054,
+   "step": "use_mlp=True"
+  }
+ ],
+ "chosen": {
+  "n_trees": 60,
+  "max_depth": 14,
+  "boost_iter": 60,
+  "lr": 0.12,
+  "hgb_depth": 6,
+  "balance": "balanced",
+  "use_mlp": true
+ },
+ "dev_score_defaults": 0.9211473264357486,
+ "dev_score_chosen": 0.9267052448426054
+}

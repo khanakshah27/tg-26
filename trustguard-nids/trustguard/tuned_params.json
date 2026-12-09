@@ -15,5 +15,9 @@
  "combined": {
   "tol": 0.01,
   "delta": 0.002
+ },
+ "trustguard": {
+  "q_normal": 0.85,
+  "q_alert": 0.618
  }
 }

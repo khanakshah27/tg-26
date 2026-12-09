@@ -1,0 +1,61 @@
+{
+ "dev_seeds": [
+  0,
+  1,
+  2
+ ],
+ "rule": "Judge operating-point curve on DEV seeds and rule-based threshold choice.\n\nSweeps the Judge's suspicion threshold (q_normal; q_alert keeps the default ratio). Rule (fixed before looking at any test result):\n    choose the threshold with the highest poison recall such that clean data discarded <= 3 % in the poisoned scenarios AND\n    the quarantine rate in the clean-drift scenario <= 3 %; if none qualifies, the one with the least clean data discarded.\nWrites results/operating_point.json and stores the choice in trustguard/tuned_params.json[\"trustguard\"].\n",
+ "curve": [
+  {
+   "q_normal": 0.3,
+   "q_alert": 0.218,
+   "poison_recall": 0.9266666666666667,
+   "clean_discarded_poisoned": 0.08463703703703705,
+   "quarantine_rate_clean_drift": 0.11262962962962964
+  },
+  {
+   "q_normal": 0.4,
+   "q_alert": 0.291,
+   "poison_recall": 0.9239259259259259,
+   "clean_discarded_poisoned": 0.06597407407407407,
+   "quarantine_rate_clean_drift": 0.06548148148148147
+  },
+  {
+   "q_normal": 0.55,
+   "q_alert": 0.4,
+   "poison_recall": 0.918,
+   "clean_discarded_poisoned": 0.041803703703703704,
+   "quarantine_rate_clean_drift": 0.03918518518518519
+  },
+  {
+   "q_normal": 0.7,
+   "q_alert": 0.509,
+   "poison_recall": 0.884712962962963,
+   "clean_discarded_poisoned": 0.030811111111111112,
+   "quarantine_rate_clean_drift": 0.02525925925925926
+  },
+  {
+   "q_normal": 0.85,
+   "q_alert": 0.618,
+   "poison_recall": 0.8191296296296295,
+   "clean_discarded_poisoned": 0.022074074074074076,
+   "quarantine_rate_clean_drift": 0.016666666666666666
+  },
+  {
+   "q_normal": 1.01,
+   "q_alert": 0.735,
+   "poison_recall": 0.7512500000000001,
+   "clean_discarded_poisoned": 0.016274074074074076,
+   "quarantine_rate_clean_drift": 0.013777777777777778
+  }
+ ],
+ "chosen": {
+  "q_normal": 0.85,
+  "q_alert": 0.618,
+  "poison_recall": 0.8191296296296295,
+  "clean_discarded_poisoned": 0.022074074074074076,
+  "quarantine_rate_clean_drift": 0.016666666666666666
+ },
+ "feasible": true,
+ "max_clean_discard": 0.03
+}
