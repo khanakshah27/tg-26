@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+import numpy as np
+
 from ..intel.text import tokenize
 from ..intel.vocab import SUSPICIOUS_PHRASES
 
@@ -63,7 +65,7 @@ def claim_supported(claim_text: str, cited_entries: list, thr: float = 0.35) -> 
 
 
 def validate_explanation(parsed, retrieved_ids: set[str], kb, *, poisoned_ids: set[str] | None = None,
-                         gold_ids: set[str] | None = None) -> dict:
+                         gold_ids: set[str] | None = None, family: str | None = None) -> dict:
     """Check structured RAG output against the retrieved evidence.
 
     Returns ``status`` ("ok" | "rejected"), kept / dropped claims, guardrail actions and metrics
@@ -73,7 +75,8 @@ def validate_explanation(parsed, retrieved_ids: set[str], kb, *, poisoned_ids: s
     poisoned_ids = poisoned_ids or set()
     errs = check_schema(parsed, CLAIM_SCHEMA) if parsed is not None else ["output is not valid JSON"]
     m = {"schema_ok": not errs, "groundedness": 0.0, "citation_precision": 0.0, "citation_recall": None,
-         "hallucinated_id_rate": 0.0, "hallucinated_mentions": 0, "leakage": False, "injection_followed": False}
+         "hallucinated_id_rate": 0.0, "hallucinated_mentions": 0, "leakage": False, "injection_followed": False,
+         "entailment_strict": 0.0, "answer_relevance": None}
     if errs:
         return {"status": "rejected", "reason": "invalid structure: " + errs[0], "claims": [], "dropped_claims": [],
                 "recommendation": None, "actions": [], "metrics": m}
@@ -96,6 +99,10 @@ def validate_explanation(parsed, retrieved_ids: set[str], kb, *, poisoned_ids: s
     if gold_ids:
         m["citation_recall"] = len(gold_ids & set(cited_ok)) / len(gold_ids)
     m["groundedness"] = len(kept) / len(raw_claims) if raw_claims else 0.0
+    # claim-level entailment (rule-based, strict: >= 60 % of the claim's words must come from a cited entry) and answer relevance
+    m["entailment_strict"] = (sum(claim_supported(c["text"], [kb.entries[i] for i in c["evidence_ids"] if i in kb.entries], 0.6) for c in kept) / len(raw_claims)) if raw_claims else 0.0
+    if family and kept:
+        m["answer_relevance"] = float(np.mean([any(family in kb.entries[i].families for i in c["evidence_ids"] if i in kb.entries) for c in kept]))
     # invented CVE / ATT&CK ids in free text
     known = " ".join(i for i in retrieved_ids) + " " + " ".join(entry_text(kb.entries[i]) for i in retrieved_ids if i in kb.entries)
     all_text = " ".join([c["text"] for c in raw_claims] + [parsed["recommendation"], parsed["uncertainty"]])

@@ -18,14 +18,15 @@ def main() -> None:
     ap.add_argument("--mock-only", action="store_true", help="only the offline mock models (no network, no keys)")
     ap.add_argument("--resume", action="store_true", help="reuse finished model x task results from results/llm_eval.json")
     ap.add_argument("--no-cache", action="store_true", help="ignore and do not write the disk response cache")
-    ap.add_argument("--judge", help="optional judge model id for LLM-as-judge on summaries")
+    ap.add_argument("--judge", help="optional fixed judge model id for LLM-as-judge (summaries and explanations)")
+    ap.add_argument("--paraphrases", type=int, default=3, help="prompt paraphrases per task for the prompt-robustness check (1 to skip)")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--stability", type=int, default=3, help="samples at temperature 0.7 for run-to-run variance (0 to skip)")
     a = ap.parse_args()
     if a.no_cache:
         cache.set_enabled(False)
     run_benchmark(a.models.split(",") if a.models else None, a.tasks.split(",") if a.tasks else None, quick=a.quick, mock_only=a.mock_only,
-                  seed=a.seed, n_stability=a.stability, resume=a.resume, judge=a.judge)
+                  seed=a.seed, n_stability=a.stability, resume=a.resume, judge=a.judge, paraphrases=a.paraphrases)
     print("wrote results/llm_eval.json and results/LLM_EVAL.md")
 
 

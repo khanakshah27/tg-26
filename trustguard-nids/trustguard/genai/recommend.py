@@ -25,12 +25,19 @@ ACTION_SCHEMA = {
     "required": ["actions"],
 }
 
-INSTRUCTIONS = (
+INSTRUCTION_VARIANTS = [(
     "You advise a network-security analyst. Choose actions ONLY from the catalogue and give each a one-sentence "
     "justification grounded in the state. Use 'target' for ROLLBACK_TO_VERSION (a version number from state.versions) "
     "and QUARANTINE_KB_ENTRY (an id from state.kb_flagged_ids); otherwise null. priority 1 = most urgent. "
     "If nothing is wrong choose only NO_ACTION. You only suggest; you never execute."
-)
+),
+    ("Recommend next steps for the analyst, using only actions from the catalogue and facts from the state. Return JSON {actions: [{action, priority, target, "
+     "justification}]}. target is a version number from state.versions for ROLLBACK_TO_VERSION, an id from state.kb_flagged_ids for QUARANTINE_KB_ENTRY, else null. "
+     "priority 1 is most urgent. If the state shows nothing wrong, answer NO_ACTION only. You advise; you do not act."),
+    ("Given the system state, pick and rank actions from the fixed catalogue with one-sentence justifications. Only use targets that exist in the state "
+     "(versions / kb_flagged_ids). Prefer NO_ACTION when nothing needs attention. These are suggestions for a human; nothing will be executed."),
+]
+INSTRUCTIONS = INSTRUCTION_VARIANTS[0]
 
 
 def build_state(record: dict, versions: list[int], kb_flagged: list[str], quarantine_pending: int) -> dict:
@@ -106,13 +113,13 @@ def validate_actions(actions, state: dict) -> tuple[list[dict], list[dict]]:
     return [{**v, "priority": i + 1, "what": CATALOGUE[v["action"]]} for i, v in enumerate(valid)], rejected
 
 
-def recommend(state: dict, client=None, *, temperature: float = 0.0, seed: int | None = None) -> dict:
+def recommend(state: dict, client=None, *, temperature: float = 0.0, seed: int | None = None, variant: int = 0) -> dict:
     """Validated recommendations. Falls back to the rule-based policy if the LLM fails or returns nothing valid."""
     ref = [{**a, "what": CATALOGUE[a["action"]]} for a in rule_based_actions(state)]
     base = {"executed": False, "note": "Suggestions only; nothing is executed automatically.", "reference": ref}
     if client is None:
         return {**base, "source": "rule-based", "actions": ref, "rejected": []}
-    res = client.generate([{"role": "user", "content": pack("recommend", INSTRUCTIONS, {"state": state, "catalogue": list(CATALOGUE)})}],
+    res = client.generate([{"role": "user", "content": pack("recommend", INSTRUCTION_VARIANTS[variant % len(INSTRUCTION_VARIANTS)], {"state": state, "catalogue": list(CATALOGUE)})}],
                           temperature=temperature, json_schema=ACTION_SCHEMA, seed=seed, max_tokens=600)
     meta = {"model": res.model, "provider": res.provider, "mock": res.provider == "mock", "latency_s": res.latency_s,
             "prompt_tokens": res.prompt_tokens, "completion_tokens": res.completion_tokens, "cost_usd": res.cost_usd}

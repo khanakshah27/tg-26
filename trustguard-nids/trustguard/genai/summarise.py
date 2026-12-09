@@ -19,12 +19,19 @@ SUMMARY_SCHEMA = {
                    "review_items": {"type": "array", "items": {"type": "string"}}},
     "required": ["summary", "key_facts", "review_items"],
 }
-INSTRUCTIONS = (
+INSTRUCTION_VARIANTS = [(
     "Write a short plain-language report (at most 90 words) for a non-expert about this batch of network training data: "
     "what changed, the Judge's verdict, how many samples were held and rescued, whether a hidden trigger was found, "
     "the model version now in use, and what a person should review. Use ONLY facts and numbers in the case block; do not add "
     "anything else. Also return key_facts as {field, value} pairs copied exactly from the record."
-)
+),
+    ("Summarise the batch record in the case block for a non-expert in under 90 words: what changed, the Judge's verdict, how many samples were held "
+     "and rescued, whether a hidden trigger was found, the model version in use, and what a person should check. Do not add any fact or number that "
+     "is not in the record. Return key_facts as {field, value} pairs copied exactly from the record."),
+    ("Write an incident note (plain language, at most 90 words) from the case block only. Cover the verdict, held/rescued counts, trigger finding, "
+     "update outcome, model version and follow-up items. No outside facts. Provide key_facts as exact {field, value} copies from the record."),
+]
+INSTRUCTIONS = INSTRUCTION_VARIANTS[0]
 VERDICT_NAMES = ("STABLE", "BENIGN_DRIFT", "POISONING_SUSPECTED", "MIXED")
 
 
@@ -91,11 +98,11 @@ def check_summary(out, r: dict) -> dict:
     return {"valid": True, "factuality": max(0.0, 1 - len(problems) / checks), "problems": problems}
 
 
-def summarise(record: dict, client=None, *, temperature: float = 0.0, seed: int | None = None) -> dict:
+def summarise(record: dict, client=None, *, temperature: float = 0.0, seed: int | None = None, variant: int = 0) -> dict:
     base = {"record": record}
     if client is None:
         return {**base, **template_summary(record), "source": "template", "factuality": 1.0, "problems": []}
-    res = client.generate([{"role": "user", "content": pack("summarise", INSTRUCTIONS, {"batch_record": record})}],
+    res = client.generate([{"role": "user", "content": pack("summarise", INSTRUCTION_VARIANTS[variant % len(INSTRUCTION_VARIANTS)], {"batch_record": record})}],
                           temperature=temperature, json_schema=SUMMARY_SCHEMA, seed=seed, max_tokens=500)
     meta = {"model": res.model, "provider": res.provider, "mock": res.provider == "mock", "latency_s": res.latency_s,
             "prompt_tokens": res.prompt_tokens, "completion_tokens": res.completion_tokens, "cost_usd": res.cost_usd}
