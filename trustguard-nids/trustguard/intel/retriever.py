@@ -66,6 +66,10 @@ class TrustScoredRetriever:
         return (not self.trust_on) or self.reports[entry_id].eligible
 
     # ------------------------------------------------------------------
+    def _relevance(self, query: str) -> list[float]:
+        """Relevance of every entry to ``query`` on a 0..1 scale (BM25; overridden by the hybrid retriever)."""
+        return self._bm25(tokenize(query))
+
     def _bm25(self, q_tokens: list[str]) -> list[float]:
         max_possible = sum(self.idf.get(t, 0.0) * (self.K1 + 1) for t in set(q_tokens)) or 1.0
         scores = []
@@ -83,7 +87,7 @@ class TrustScoredRetriever:
         key = (query, k, tuple(families or ()), tuple(kinds or ()), min_rel, include_ineligible, self.trust_on)
         if key in self._cache:
             return self._cache[key]
-        rel = self._bm25(tokenize(query))
+        rel = self._relevance(query)
         hits: list[Hit] = []
         for i, r in zip(self.ids, rel):
             e = self.kb.entries[i]

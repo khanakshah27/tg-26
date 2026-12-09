@@ -279,3 +279,16 @@ def load_feeds(kb, path=None) -> int:
         kb.ingest(KBEntry(**d))
         n += 1
     return n
+
+
+def build_default_kb() -> tuple[KnowledgeBase, dict]:
+    """The library used by experiments: the curated seed plus the real feeds if ``scripts/fetch_threat_feeds.py`` has been run.
+    Returns (kb, info) where info documents the counts so every result can state which library it used."""
+    kb = build_seed_kb()
+    n_seed = len(kb)
+    n_feed = load_feeds(kb)
+    by_src: dict[str, int] = {}
+    for e in kb.entries.values():
+        by_src[e.source] = by_src.get(e.source, 0) + 1
+    return kb, {"seed_entries": n_seed, "feed_entries": n_feed, "total": len(kb), "by_source": by_src,
+                "library": "curated seed + real feeds" if n_feed else "curated seed only (run scripts/fetch_threat_feeds.py for the real feeds)"}

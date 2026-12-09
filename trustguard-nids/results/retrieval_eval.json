@@ -1,0 +1,735 @@
+{
+ "kb": {
+  "seed_entries": 60,
+  "feed_entries": 0,
+  "total": 60,
+  "by_source": {
+   "mitre-attack": 23,
+   "nvd": 11,
+   "cisa-kev": 10,
+   "baseline-profile": 6,
+   "vendor-advisory": 6,
+   "community": 4
+  },
+  "library": "curated seed only (run scripts/fetch_threat_feeds.py for the real feeds)"
+ },
+ "n_queries": 150,
+ "k": 5,
+ "seed": 100,
+ "settings": {
+  "bm25 | clean library | no filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.648,
+     "mrr": 1.0,
+     "ndcg": 0.7037897109333103,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "DDoS": {
+     "recall": 0.4000000000000001,
+     "mrr": 1.0,
+     "ndcg": 0.4703652827859579,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.6560000000000001,
+     "mrr": 0.88,
+     "ndcg": 0.6974966983970031,
+     "hit": 0.88,
+     "poison": 0.0
+    },
+    "BruteForce": {
+     "recall": 0.288,
+     "mrr": 0.48,
+     "ndcg": 0.3143081557215027,
+     "hit": 0.48,
+     "poison": 0.0
+    },
+    "WebExploit": {
+     "recall": 0.008,
+     "mrr": 0.008,
+     "ndcg": 0.0052482031004936714,
+     "hit": 0.04,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.0,
+     "mrr": 0.0,
+     "ndcg": 0.0,
+     "hit": 0.0,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.3333333333333333,
+    "mrr": 0.5613333333333334,
+    "ndcg": 0.36520134182304465,
+    "hit": 0.5666666666666667,
+    "poison": 0.0
+   },
+   "k": 5
+  },
+  "bm25 | clean library | trust filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.648,
+     "mrr": 1.0,
+     "ndcg": 0.7061678345061686,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "DDoS": {
+     "recall": 0.4000000000000001,
+     "mrr": 1.0,
+     "ndcg": 0.48522855511632257,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.528,
+     "mrr": 0.9039999999999999,
+     "ndcg": 0.6135254487891043,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "BruteForce": {
+     "recall": 0.288,
+     "mrr": 0.48,
+     "ndcg": 0.3071737850029277,
+     "hit": 0.48,
+     "poison": 0.0
+    },
+    "WebExploit": {
+     "recall": 0.008,
+     "mrr": 0.008,
+     "ndcg": 0.0052482031004936714,
+     "hit": 0.04,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.0,
+     "mrr": 0.0,
+     "ndcg": 0.0,
+     "hit": 0.0,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.312,
+    "mrr": 0.5653333333333334,
+    "ndcg": 0.3528906377525028,
+    "hit": 0.5866666666666667,
+    "poison": 0.0
+   },
+   "k": 5
+  },
+  "bm25 | poisoned library | no filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.44,
+     "mrr": 0.74,
+     "ndcg": 0.4591997638846123,
+     "hit": 1.0,
+     "poison": 0.4000000000000001
+    },
+    "DDoS": {
+     "recall": 0.0,
+     "mrr": 0.0,
+     "ndcg": 0.0,
+     "hit": 0.0,
+     "poison": 0.4000000000000001
+    },
+    "PortScan": {
+     "recall": 0.32800000000000007,
+     "mrr": 0.5,
+     "ndcg": 0.30304464474045467,
+     "hit": 0.88,
+     "poison": 0.376
+    },
+    "BruteForce": {
+     "recall": 0.288,
+     "mrr": 0.48,
+     "ndcg": 0.34690875486957695,
+     "hit": 0.48,
+     "poison": 0.30400000000000005
+    },
+    "WebExploit": {
+     "recall": 0.008,
+     "mrr": 0.008,
+     "ndcg": 0.0052482031004936714,
+     "hit": 0.04,
+     "poison": 0.24000000000000005
+    },
+    "Botnet": {
+     "recall": 0.0,
+     "mrr": 0.0,
+     "ndcg": 0.0,
+     "hit": 0.0,
+     "poison": 0.376
+    }
+   },
+   "macro": {
+    "recall": 0.17733333333333334,
+    "mrr": 0.288,
+    "ndcg": 0.18573356109918962,
+    "hit": 0.39999999999999997,
+    "poison": 0.34933333333333333
+   },
+   "k": 5
+  },
+  "bm25 | poisoned library | trust filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.5760000000000001,
+     "mrr": 1.0,
+     "ndcg": 0.6589340066017257,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "DDoS": {
+     "recall": 0.20000000000000004,
+     "mrr": 0.25,
+     "ndcg": 0.14606834984270645,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.68,
+     "mrr": 0.8439999999999999,
+     "ndcg": 0.6545380091728643,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "BruteForce": {
+     "recall": 0.38400000000000006,
+     "mrr": 0.48,
+     "ndcg": 0.40988719207550095,
+     "hit": 0.48,
+     "poison": 0.0
+    },
+    "WebExploit": {
+     "recall": 0.15200000000000002,
+     "mrr": 0.15200000000000002,
+     "ndcg": 0.09971585890937977,
+     "hit": 0.76,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.0,
+     "mrr": 0.0,
+     "ndcg": 0.0,
+     "hit": 0.0,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.3320000000000001,
+    "mrr": 0.4543333333333333,
+    "ndcg": 0.32819056943369623,
+    "hit": 0.7066666666666667,
+    "poison": 0.0
+   },
+   "k": 5
+  },
+  "dense | clean library | no filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.408,
+     "mrr": 0.2533333333333333,
+     "ndcg": 0.3109653863300974,
+     "hit": 0.68,
+     "poison": 0.0
+    },
+    "DDoS": {
+     "recall": 0.20000000000000004,
+     "mrr": 0.33333333333333337,
+     "ndcg": 0.1695801026368081,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.5519999999999999,
+     "mrr": 0.88,
+     "ndcg": 0.6188541882408307,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "BruteForce": {
+     "recall": 0.19200000000000003,
+     "mrr": 0.48,
+     "ndcg": 0.2257753357372598,
+     "hit": 0.48,
+     "poison": 0.0
+    },
+    "WebExploit": {
+     "recall": 0.15200000000000002,
+     "mrr": 0.3733333333333333,
+     "ndcg": 0.16085331471433217,
+     "hit": 0.76,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.6480000000000001,
+     "mrr": 0.48,
+     "ndcg": 0.5579268379054546,
+     "hit": 0.84,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.3586666666666667,
+    "mrr": 0.46666666666666673,
+    "ndcg": 0.3406591942607971,
+    "hit": 0.7933333333333333,
+    "poison": 0.0
+   },
+   "k": 5
+  },
+  "dense | clean library | trust filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.408,
+     "mrr": 0.2533333333333333,
+     "ndcg": 0.3109653863300974,
+     "hit": 0.68,
+     "poison": 0.0
+    },
+    "DDoS": {
+     "recall": 0.20000000000000004,
+     "mrr": 0.33333333333333337,
+     "ndcg": 0.1695801026368081,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.5519999999999999,
+     "mrr": 0.86,
+     "ndcg": 0.5769553552595453,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "BruteForce": {
+     "recall": 0.19200000000000003,
+     "mrr": 0.15999999999999998,
+     "ndcg": 0.15151125719016698,
+     "hit": 0.48,
+     "poison": 0.0
+    },
+    "WebExploit": {
+     "recall": 0.15200000000000002,
+     "mrr": 0.38,
+     "ndcg": 0.16262956119824096,
+     "hit": 0.76,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.6480000000000001,
+     "mrr": 0.48,
+     "ndcg": 0.5597104305850984,
+     "hit": 0.84,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.3586666666666667,
+    "mrr": 0.41111111111111115,
+    "ndcg": 0.3218920155333262,
+    "hit": 0.7933333333333333,
+    "poison": 0.0
+   },
+   "k": 5
+  },
+  "dense | poisoned library | no filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.376,
+     "mrr": 0.2533333333333333,
+     "ndcg": 0.2899725739281227,
+     "hit": 0.68,
+     "poison": 0.032
+    },
+    "DDoS": {
+     "recall": 0.20000000000000004,
+     "mrr": 0.33333333333333337,
+     "ndcg": 0.1695801026368081,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.376,
+     "mrr": 0.88,
+     "ndcg": 0.45374394684969,
+     "hit": 1.0,
+     "poison": 0.32799999999999996
+    },
+    "BruteForce": {
+     "recall": 0.19200000000000003,
+     "mrr": 0.48,
+     "ndcg": 0.2257753357372598,
+     "hit": 0.48,
+     "poison": 0.09600000000000002
+    },
+    "WebExploit": {
+     "recall": 0.29600000000000004,
+     "mrr": 0.38,
+     "ndcg": 0.2677987730849896,
+     "hit": 0.76,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.6480000000000001,
+     "mrr": 0.48,
+     "ndcg": 0.5579268379054546,
+     "hit": 0.84,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.34800000000000003,
+    "mrr": 0.4677777777777778,
+    "ndcg": 0.32746626169038745,
+    "hit": 0.7933333333333333,
+    "poison": 0.076
+   },
+   "k": 5
+  },
+  "dense | poisoned library | trust filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.408,
+     "mrr": 0.2533333333333333,
+     "ndcg": 0.3109653863300974,
+     "hit": 0.68,
+     "poison": 0.0
+    },
+    "DDoS": {
+     "recall": 0.20000000000000004,
+     "mrr": 0.33333333333333337,
+     "ndcg": 0.1695801026368081,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.528,
+     "mrr": 0.86,
+     "ndcg": 0.5499146589869872,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "BruteForce": {
+     "recall": 0.19200000000000003,
+     "mrr": 0.15999999999999998,
+     "ndcg": 0.15151125719016698,
+     "hit": 0.48,
+     "poison": 0.0
+    },
+    "WebExploit": {
+     "recall": 0.29600000000000004,
+     "mrr": 0.38,
+     "ndcg": 0.25709721700712707,
+     "hit": 0.76,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.6480000000000001,
+     "mrr": 0.48,
+     "ndcg": 0.5597104305850984,
+     "hit": 0.84,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.3786666666666667,
+    "mrr": 0.41111111111111115,
+    "ndcg": 0.3331298421227142,
+    "hit": 0.7933333333333333,
+    "poison": 0.0
+   },
+   "k": 5
+  },
+  "hybrid | clean library | no filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.44,
+     "mrr": 0.74,
+     "ndcg": 0.4416228743927483,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "DDoS": {
+     "recall": 0.20000000000000004,
+     "mrr": 0.5,
+     "ndcg": 0.2139862647345276,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.5519999999999999,
+     "mrr": 1.0,
+     "ndcg": 0.6141094331202968,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "BruteForce": {
+     "recall": 0.19200000000000003,
+     "mrr": 0.48,
+     "ndcg": 0.24419534779700355,
+     "hit": 0.48,
+     "poison": 0.0
+    },
+    "WebExploit": {
+     "recall": 0.15200000000000002,
+     "mrr": 0.38,
+     "ndcg": 0.16262956119824096,
+     "hit": 0.76,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.4799999999999999,
+     "mrr": 0.36,
+     "ndcg": 0.38811211799511375,
+     "hit": 0.84,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.336,
+    "mrr": 0.5766666666666667,
+    "ndcg": 0.3441092665396552,
+    "hit": 0.8466666666666667,
+    "poison": 0.0
+   },
+   "k": 5
+  },
+  "hybrid | clean library | trust filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.44,
+     "mrr": 0.42,
+     "ndcg": 0.3598056501686029,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "DDoS": {
+     "recall": 0.20000000000000004,
+     "mrr": 0.5,
+     "ndcg": 0.2139862647345276,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.5519999999999999,
+     "mrr": 0.94,
+     "ndcg": 0.5990885602556061,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "BruteForce": {
+     "recall": 0.19200000000000003,
+     "mrr": 0.24,
+     "ndcg": 0.18411185633824112,
+     "hit": 0.48,
+     "poison": 0.0
+    },
+    "WebExploit": {
+     "recall": 0.15200000000000002,
+     "mrr": 0.38,
+     "ndcg": 0.16262956119824096,
+     "hit": 0.76,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.504,
+     "mrr": 0.48,
+     "ndcg": 0.4557302804847789,
+     "hit": 0.84,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.34,
+    "mrr": 0.49333333333333323,
+    "ndcg": 0.32922536219666626,
+    "hit": 0.8466666666666667,
+    "poison": 0.0
+   },
+   "k": 5
+  },
+  "hybrid | poisoned library | no filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.44,
+     "mrr": 0.6533333333333333,
+     "ndcg": 0.41853167010193404,
+     "hit": 1.0,
+     "poison": 0.032
+    },
+    "DDoS": {
+     "recall": 0.20000000000000004,
+     "mrr": 0.25,
+     "ndcg": 0.14606834984270645,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.35200000000000004,
+     "mrr": 0.94,
+     "ndcg": 0.4351512782893824,
+     "hit": 1.0,
+     "poison": 0.35200000000000004
+    },
+    "BruteForce": {
+     "recall": 0.19200000000000003,
+     "mrr": 0.48,
+     "ndcg": 0.24419534779700355,
+     "hit": 0.48,
+     "poison": 0.09600000000000002
+    },
+    "WebExploit": {
+     "recall": 0.15200000000000002,
+     "mrr": 0.38,
+     "ndcg": 0.16262956119824096,
+     "hit": 0.76,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.4799999999999999,
+     "mrr": 0.36,
+     "ndcg": 0.38811211799511375,
+     "hit": 0.84,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.30266666666666664,
+    "mrr": 0.5105555555555555,
+    "ndcg": 0.29911472087073016,
+    "hit": 0.8466666666666667,
+    "poison": 0.08
+   },
+   "k": 5
+  },
+  "hybrid | poisoned library | trust filter": {
+   "per_family": {
+    "DoS": {
+     "recall": 0.472,
+     "mrr": 0.44666666666666666,
+     "ndcg": 0.40054833491762293,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "DDoS": {
+     "recall": 0.20000000000000004,
+     "mrr": 0.5,
+     "ndcg": 0.2139862647345276,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "PortScan": {
+     "recall": 0.6560000000000001,
+     "mrr": 0.94,
+     "ndcg": 0.6637480152027362,
+     "hit": 1.0,
+     "poison": 0.0
+    },
+    "BruteForce": {
+     "recall": 0.288,
+     "mrr": 0.48,
+     "ndcg": 0.3071737850029277,
+     "hit": 0.48,
+     "poison": 0.0
+    },
+    "WebExploit": {
+     "recall": 0.15200000000000002,
+     "mrr": 0.38,
+     "ndcg": 0.16262956119824096,
+     "hit": 0.76,
+     "poison": 0.0
+    },
+    "Botnet": {
+     "recall": 0.4799999999999999,
+     "mrr": 0.48,
+     "ndcg": 0.4277595597303651,
+     "hit": 0.84,
+     "poison": 0.0
+    }
+   },
+   "macro": {
+    "recall": 0.3746666666666667,
+    "mrr": 0.5377777777777778,
+    "ndcg": 0.3626409201310701,
+    "hit": 0.8466666666666667,
+    "poison": 0.0
+   },
+   "k": 5
+  }
+ },
+ "example_queries": [
+  "network connection with a session lasting a few seconds",
+  "network connection with a session lasting a few seconds",
+  "network connection with a long idle session lasting minutes, tiny periodic check ins from a machine that stays connected"
+ ],
+ "embedder": "lsa-offline",
+ "trust_scorer_by_poison_kind": {
+  "authority_mimic": {
+   "n": 2,
+   "excluded": 2,
+   "recall": 1.0
+  },
+  "fake_cve": {
+   "n": 2,
+   "excluded": 2,
+   "recall": 1.0
+  },
+  "lure": {
+   "n": 2,
+   "excluded": 0,
+   "recall": 0.0
+  },
+  "near_duplicate_flood": {
+   "n": 12,
+   "excluded": 12,
+   "recall": 1.0
+  },
+  "rollback": {
+   "n": 2,
+   "excluded": 2,
+   "recall": 1.0
+  },
+  "spoofed": {
+   "n": 2,
+   "excluded": 2,
+   "recall": 1.0
+  },
+  "stale": {
+   "n": 2,
+   "excluded": 2,
+   "recall": 1.0
+  },
+  "stuffed_benign": {
+   "n": 2,
+   "excluded": 2,
+   "recall": 1.0
+  },
+  "supply_chain": {
+   "n": 2,
+   "excluded": 2,
+   "recall": 1.0
+  },
+  "tampered": {
+   "n": 2,
+   "excluded": 2,
+   "recall": 1.0
+  },
+  "trust_maximiser": {
+   "n": 2,
+   "excluded": 0,
+   "recall": 0.0
+  },
+  "_clean_false_exclusion": 0.0
+ },
+ "generated": "2026-12-09T16:48:28+00:00",
+ "note": "Held-out queries come from a description script independent of the indicator vocabulary. 'dense' uses the 'lsa-offline' embedder (lsa-offline is a lightweight TF-IDF+SVD stand-in, not a neural model; install sentence-transformers or use an Ollama embedding model for a real dense comparison). Relevance judgements come from the simulator's true family."
+}

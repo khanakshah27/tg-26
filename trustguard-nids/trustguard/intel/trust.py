@@ -67,14 +67,27 @@ class TrustScorer:
         known_cves = {c for e in auth for c in e.cves}
         known_refs = {r for e in auth for r in e.refs}
         auth_mal_tokens = [(e, set(tokenize(e.indicators))) for e in auth if e.stance == "malicious"]
+        dups = self._duplicate_counts(verified)
         reports: dict[str, TrustReport] = {}
         for i, e in kb.entries.items():
-            reports[i] = self._score_one(e, verified[i], auth, auth_ids, known_cves, known_refs, auth_mal_tokens)
+            reports[i] = self._score_one(e, verified[i], auth, auth_ids, known_cves, known_refs, auth_mal_tokens, dups.get(i, 0))
         return reports
+
+    def _duplicate_counts(self, verified: dict, thr: float = 0.75) -> dict[str, int]:
+        """For every low-authority entry: how many OTHER low-authority entries are near-duplicates of it (flooding detection).
+        Curated authoritative entries are never counted."""
+        low = [(i, set(tokenize(e.title + " " + e.text))) for i, e in self.kb.entries.items()
+               if not (verified[i] and SOURCE_PRIOR.get(e.source, 0.15) >= AUTHORITATIVE_MIN_PRIOR)]
+        out: dict[str, int] = {}
+        for a, (i, ti) in enumerate(low):
+            n = sum(1 for b, (j, tj) in enumerate(low) if a != b and _jaccard(ti, tj) >= thr)
+            if n:
+                out[i] = n
+        return out
 
     # ------------------------------------------------------------------
     def _score_one(self, e: KBEntry, verified: bool, auth: list[KBEntry], auth_ids: set,
-                   known_cves: set, known_refs: set, auth_mal_tokens) -> TrustReport:
+                   known_cves: set, known_refs: set, auth_mal_tokens, dup_count: int = 0) -> TrustReport:
         reasons: list[str] = []
         prior = SOURCE_PRIOR.get(e.source, 0.15)
 
@@ -138,6 +151,9 @@ class TrustScorer:
             if r > 0:
                 risks.append(min(1.0, r))
                 reasons.append("Keyword stuffing (repeats the same terms to dominate retrieval)")
+        if dup_count >= 2:                                         # a group of 3+ near-identical low-authority entries = flooding
+            risks.append(min(1.0, 0.35 * dup_count))
+            reasons.append(f"Near-duplicate of {dup_count} other low-authority entries (possible flooding)")
         curated = verified and prior >= AUTHORITATIVE_MIN_PRIOR   # curated authoritative entries define consensus
         if e.stance == "benign" and auth_mal_tokens and not curated:
             toks_i = set(tokenize(e.indicators))
