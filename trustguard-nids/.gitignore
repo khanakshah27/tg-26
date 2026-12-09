@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.cache/
+checkpoints/
+.DS_Store
+data/real/
+data/kb/feeds.json
+data/redteam_captures/
+*.pcap

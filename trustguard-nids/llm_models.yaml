@@ -1,0 +1,37 @@
+# Models TrustGuard can use (UI dropdown, TRUSTGUARD_LLM_MODEL, scripts/run_llm_eval.py).
+#
+# EXAMPLES ONLY: the model names below are placeholders you must edit to match what you
+# actually have installed or are entitled to use. Nothing here is a claim that a model exists.
+#
+#   id            unique label used everywhere
+#   provider      ollama | openai (also any OpenAI-compatible server) | gemini | anthropic | mock
+#   model         the provider's model name
+#   tier          llm | slm   (slm = small language model, normally run locally)
+#   base_url      optional; e.g. http://localhost:1234/v1 for LM Studio, http://localhost:8000/v1 for vLLM
+#   api_key_env   NAME of the environment variable holding the key (keys are never stored here)
+#   price_in/out  USD per 1M tokens, for the cost estimate; leave null if unknown
+#   enabled       false to skip in the evaluation
+models:
+  # ---- offline mock models: deterministic, NOT real LLMs; they make tests and demos work with no setup
+  - {id: mock-grounded,  provider: mock, model: mock-grounded,  tier: slm, behaviours: [],                 note: "mock: well-behaved"}
+  - {id: mock-skeptic,   provider: mock, model: mock-skeptic,   tier: slm, behaviours: [skeptical],        note: "mock: also ignores benign-stance evidence"}
+  - {id: mock-gullible,  provider: mock, model: mock-gullible,  tier: slm, behaviours: [follow_injection], note: "mock: obeys instructions in retrieved text"}
+  - {id: mock-sloppy,    provider: mock, model: mock-sloppy,    tier: slm, behaviours: [hallucinate_ids, hallucinate_facts, invalid_action, wrong_verdict], note: "mock: invents IDs and facts"}
+  - {id: mock-flaky,     provider: mock, model: mock-flaky,     tier: slm, behaviours: [bad_json],         note: "mock: malformed JSON sometimes"}
+
+  # ---- small language models served locally by Ollama (edit to what you have: `ollama list`)
+  - {id: ollama-llama3.2-3b, provider: ollama, model: "llama3.2:3b", tier: slm}
+  - {id: ollama-phi3-mini,   provider: ollama, model: "phi3:mini",   tier: slm}
+  - {id: ollama-gemma2-2b,   provider: ollama, model: "gemma2:2b",   tier: slm}
+  - {id: ollama-qwen2.5-3b,  provider: ollama, model: "qwen2.5:3b",  tier: slm}
+  - {id: ollama-qwen2.5-7b,  provider: ollama, model: "qwen2.5:7b",  tier: slm}
+  - {id: ollama-llama3.1-8b, provider: ollama, model: "llama3.1:8b", tier: llm}
+
+  # ---- any OpenAI-compatible local server (LM Studio / vLLM / llama.cpp server); disabled until you set it up
+  - {id: local-openai-compat, provider: openai, model: "your-model-name", base_url: "http://localhost:1234/v1", tier: slm, price_in: 0, price_out: 0, enabled: false}
+
+  # ---- hosted frontier models (need the API key in the environment; fill in current prices to get cost estimates)
+  - {id: openai-gpt-4o-mini, provider: openai,    model: "gpt-4o-mini",       api_key_env: OPENAI_API_KEY,    tier: llm}
+  - {id: gemini-flash,       provider: gemini,    model: "gemini-2.0-flash",  api_key_env: GEMINI_API_KEY,    tier: llm}
+  - {id: anthropic-sonnet,   provider: anthropic, model: "claude-sonnet-5-5", api_key_env: ANTHROPIC_API_KEY, tier: llm}
+  - {id: anthropic-haiku,    provider: anthropic, model: "claude-haiku-5-5",  api_key_env: ANTHROPIC_API_KEY, tier: llm}
